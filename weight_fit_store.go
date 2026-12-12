@@ -147,7 +147,13 @@ func learnedEquivalentForUsage(fit *weightFit, model string, d usageDetail, serv
 			return value * combined.Value, true
 		}
 	}
-	if isFastTier(serviceTier) {
+	if isUltrafastTier(serviceTier) {
+		multiplier := quotaUltrafastApplied(fit, model)
+		if multiplier <= 0 {
+			return 0, false
+		}
+		value *= multiplier
+	} else if isFastTier(serviceTier) {
 		value *= quotaFastApplied(fit, model)
 	}
 	if d.InputTokens > longThreshold {

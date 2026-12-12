@@ -125,7 +125,7 @@ func (s *store) preparePricingSnapshot(ctx context.Context, cfg config) (pricing
 			return snapshot, err
 		}
 		if p, ok := prices[normalizeModel(model)]; ok {
-			e.NewCost = calculateCost(p, usageDetail{InputTokens: input, OutputTokens: output, CacheReadTokens: read, CacheCreationTokens: write}, tier, cfg)
+			e.NewCost = calculateCostAt(p, usageDetail{InputTokens: input, OutputTokens: output, CacheReadTokens: read, CacheCreationTokens: write}, tier, cfg, e.RequestedAt)
 		}
 		snapshot.Events = append(snapshot.Events, e)
 	}
@@ -408,7 +408,7 @@ func (s *store) restorePricingSnapshot(ctx context.Context, plan pricingSnapshot
 			return err
 		}
 		if p, ok := prices[normalizeModel(model)]; ok {
-			e.OldCost = calculateCost(p, usageDetail{InputTokens: input, OutputTokens: output, CacheReadTokens: read, CacheCreationTokens: write}, tier, oldCfg)
+			e.OldCost = calculateCostAt(p, usageDetail{InputTokens: input, OutputTokens: output, CacheReadTokens: read, CacheCreationTokens: write}, tier, oldCfg, e.RequestedAt)
 		}
 		late = append(late, e)
 	}

@@ -4,7 +4,7 @@ package main
 // Keep these separate even though their Standard token-price shapes overlap.
 func quotaFastDefault(model string) float64 {
 	switch normalizeModel(model) {
-	case "gpt-5.4", "gpt-6.2-astra", "gpt-6.2-sol":
+	case "gpt-5.4", "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol":
 		return 2
 	}
 	return 2.5

@@ -62,6 +62,9 @@ func fitRepricingDue(priced *weightFit, cfg config, lastAt, now int64) bool {
 		if relativeFactorChanged(previous.effectiveFastMultiplier(p), cfg.effectiveFastMultiplier(p)) {
 			return true
 		}
+		if relativeFactorChanged(previous.effectiveUltrafastMultiplier(p, now), cfg.effectiveUltrafastMultiplier(p, now)) {
+			return true
+		}
 	}
 	return false
 }

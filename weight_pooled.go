@@ -81,6 +81,8 @@ func contrastMatches(column contrastColumn, f segmentFeature) bool {
 	switch column.typ {
 	case "fast":
 		return f.Fast
+	case "ultrafast":
+		return f.Ultrafast && normalizeModel(f.Model) == column.model
 	case "long":
 		return f.Long
 	case "fast_long":
@@ -131,6 +133,9 @@ func assessPooledAndModifierContrasts(segments []quotaSegment, prices map[string
 		}
 		specs = append(specs, contrastColumn{name: pooledParameter(model), model: model, typ: "total",
 			scope: scope, tokenTypes: remainder})
+	}
+	for _, model := range observedUltrafastModels(segments) {
+		specs = append(specs, contrastColumn{name: ultrafastParameter(model), model: model, typ: "ultrafast"})
 	}
 	specs = append(specs, contrastColumn{name: "fast", typ: "fast"},
 		contrastColumn{name: "long", typ: "long"}, contrastColumn{name: "fast_long", typ: "fast_long"})
@@ -252,7 +257,7 @@ func assessPooledAndModifierContrasts(segments []quotaSegment, prices map[string
 	for _, d := range diagnostics {
 		if strings.HasPrefix(d.Name, "pooled:") {
 			pooled = append(pooled, d)
-		} else if d.Name == "fast" || d.Name == "long" || d.Name == "fast_long" {
+		} else if d.Name == "fast" || d.Name == "long" || d.Name == "fast_long" || strings.HasPrefix(d.Name, "ultrafast:") {
 			modifiers = append(modifiers, d)
 		}
 	}

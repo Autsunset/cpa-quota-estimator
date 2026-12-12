@@ -182,6 +182,9 @@ func learnedSegmentEquivalent(segment quotaSegment, fit weightFit) float64 {
 			}
 		}
 		if row == nil {
+			if feature.Ultrafast {
+				return 0
+			}
 			continue
 		}
 		rate := 0.0
@@ -199,7 +202,13 @@ func learnedSegmentEquivalent(segment quotaSegment, fit weightFit) float64 {
 				continue
 			}
 		}
-		if feature.Fast {
+		if feature.Ultrafast {
+			multiplier := quotaUltrafastApplied(&fit, feature.Model)
+			if multiplier <= 0 {
+				return 0
+			}
+			rate *= multiplier
+		} else if feature.Fast {
 			rate *= quotaFastApplied(&fit, feature.Model)
 		}
 		if feature.Long {
