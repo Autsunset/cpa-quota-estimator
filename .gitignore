@@ -1,4 +1,5 @@
 /dist/
+/tmp/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
