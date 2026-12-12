@@ -125,6 +125,65 @@ func TestRollingBacktestReportsFitsAndHonorsCancellation(t *testing.T) {
 	}
 }
 
+func TestPrequentialFitScheduleBoundsLargeHistories(t *testing.T) {
+	for _, test := range []struct {
+		segments, start, stride, fits int
+	}{
+		{24, 24, 25, 0},
+		{25, 25, 25, 1},
+		{49, 25, 25, 1},
+		{80, 32, 25, 2},
+		{500, 200, 25, 12},
+		{501, 200, 26, 12},
+		{1977, 790, 99, 12},
+		{100000, 40000, 5000, 12},
+	} {
+		start, stride, fits := prequentialFitSchedule(test.segments)
+		if start != test.start || stride != test.stride || fits != test.fits {
+			t.Errorf("%d segments: training=%d stride=%d fits=%d, want %d/%d/%d",
+				test.segments, start, stride, fits, test.start, test.stride, test.fits)
+		}
+	}
+}
+
+func TestRollingBacktestScoresEveryHeldOutCrossingWithBoundedFits(t *testing.T) {
+	const segmentCount = 650
+	const now = int64(1800000000)
+	base := referenceSyntheticSegments(false)
+	segments := make([]quotaSegment, segmentCount)
+	for index := range segments {
+		segments[index] = base[index%len(base)]
+		segments[index].EndAt = now + int64(index)
+		segments[index].StartEventID, segments[index].EndEventID = int64(index), int64(index+1)
+	}
+	byLag := map[int][]quotaSegment{0: segments, 1: segments, 2: segments}
+	referencePrice, _ := officialGPT6Price(legacyWeightReferenceModel)
+	prices := map[string]price{legacyWeightReferenceModel: referencePrice}
+	var done, total int
+	result, err := rollingBacktestProgress(byLag, prices, now+segmentCount, legacyWeightLearnerOptions(), func(completed, planned int) {
+		done, total = completed, planned
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := 3*maxPrequentialFitsPerLag + 1; done != want || total != want {
+		t.Fatalf("fit progress = %d/%d, want %d/%d", done, total, want, want)
+	}
+	if len(result.Lags) != 3 || result.FittedWeights.SegmentCount != segmentCount {
+		t.Fatalf("lag comparisons=%d final fit segments=%d", len(result.Lags), result.FittedWeights.SegmentCount)
+	}
+	for _, lag := range result.Lags {
+		if len(lag.Scores) != 3 {
+			t.Fatalf("lag %d has %d score rows", lag.Lag, len(lag.Scores))
+		}
+		for _, score := range lag.Scores {
+			if want := segmentCount * 60 / 100; score.SegmentCount != want {
+				t.Errorf("lag %d %s scored %d crossings, want %d", lag.Lag, score.Mode, score.SegmentCount, want)
+			}
+		}
+	}
+}
+
 func pricingEvidenceFingerprint(t *testing.T, db *sql.DB) string {
 	t.Helper()
 	hash := sha256.New()
