@@ -252,18 +252,27 @@ try {
   assert.equal(await evaluate("[...$('#pricePreviewRows').children].some(row=>row.firstElementChild.textContent.startsWith('gpt-5.4'))"),false,'retired model hidden from price preview');
   const latestModelPrices = await evaluate(`(() => {
     const rows = [...$('#pricePreviewRows').children];
-    return ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-chat-thinking'].map(model => {
+    return ['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-chat-thinking'].map(model => {
       const row = rows.find(item => item.firstElementChild.textContent.startsWith(model));
       return row.querySelector('[data-price-field=input] b')?.textContent || row.lastElementChild.textContent;
     });
   })()`);
-  assert.deepEqual(latestModelPrices, ['200 credits', '50 credits', '暂无报价']);
+  assert.deepEqual(latestModelPrices, ['200 credits', '200 credits', '50 credits', '暂无报价']);
+  const ultrafast = await evaluate(`[...$('#pricePreviewRows').children].slice(0,3).map(row=>row.querySelector('[data-modifier=ultrafast]').textContent)`);
+  assert.equal(ultrafast[0], '—');
+  assert(ultrafast.slice(1).every(text => text.includes('套餐 6.00×') && text.includes('官方')), 'Ultrafast separates paid and included rates');
+  assert(await evaluate(`['gpt-6-astra','gpt-6.1-sol'].every(model => {
+    const row = [...$('#pricePreviewRows').children].find(item => item.firstElementChild.textContent.startsWith(model));
+    const text = row.querySelector('[data-modifier=ultrafast]').textContent;
+    return text.includes('官方 6.00×') && text.includes('套餐 8.00×');
+  })`), 'previous Astra and Sol have their own Ultrafast rates');
   assert(await evaluate("$('#account').getBoundingClientRect().width<=185 && $('#refresh').getBoundingClientRect().height===$('#wbSearchTrigger').getBoundingClientRect().height"),'toolbar control sizes');
   await evaluate("$('#refresh').click();true");
   await wait("$('#toolbarStatus').textContent.includes('已重新读取页面数据')",'refresh feedback');
   assert.equal(await evaluate("document.getElementById('astraMultiplier')===null"),true);
   await evaluate("document.querySelector('[data-wb-view=pricing]').click();true");
   assert.equal(await visible('pricingTitle'),true);
+  assert(await evaluate("$('.price-preview-scroll').scrollWidth <= $('.price-preview-scroll').clientWidth + 1"), 'desktop price preview shows all speed tiers');
   assert.equal(await visible('guidedCalibration'),true);
   await evaluate("$('#sync').click();true");
   await wait("$('#toolbarStatus').textContent.includes('已同步 1 个模型价格')",'pricing sync feedback');
@@ -327,6 +336,12 @@ try {
   await evaluate("document.querySelector('input[name=pricingMode][value=custom]').click();true");
   assert.equal(await visible('customPriceEditor'),true);
   assert((await evaluate("$('#customPriceRows').children.length"))>=6,'custom editor has model rows');
+  assert.equal(await evaluate(`(() => {
+    const input = $('#customPriceRows input[aria-label="gpt-6.2-sol ultrafast_multiplier"]');
+    input.value = '4.25';
+    input.dispatchEvent(new Event('input'));
+    return customDraftPrices['gpt-6.2-sol'].ultrafast_multiplier;
+  })()`), 4.25);
   await evaluate("pricingSettingsDirty=false;document.querySelector('input[name=pricingMode][value=credits]').click();pricingSettingsDirty=false;renderPricingSettings(state.config,priceCatalogState);true");
   await evaluate("document.querySelector('[data-wb-view=overview]').click();true");
   const originalTokens = await evaluate("$('#tokens').textContent");

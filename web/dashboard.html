@@ -43,8 +43,9 @@
 </head>
 <body><main class="wrap">
 <div class="top"><h1>额度容量预测<span>把额度百分比变化映射为 Token 与所选计价口径的等效容量</span></h1><div class="top-toolbar"><div class="actions"><select id="account" aria-label="凭证账号"></select><select id="period" aria-label="预测周期"><option value="">当前预测</option></select><select id="language" aria-label="界面语言"></select><label class="spark-toggle spark-toggle-top"><input id="showSpark" type="checkbox"><span>显示 Spark 额度</span></label><button id="sync" type="button">同步价格</button><button id="refresh" class="primary" type="button">刷新数据</button></div><span id="toolbarStatus" class="toolbar-status" role="status">刷新只重读已记录数据；额度在新请求后更新</span></div></div>
-<section class="pricing-settings pricing-v015" aria-labelledby="pricingTitle"><div class="section-head"><div><h2 id="pricingTitle">计价口径</h2></div></div><div class="pricing-choice-list"><label class="pricing-choice"><input type="radio" name="pricingMode" value="api"><span><b>官方 API · 美元</b><small>从官方 API 价估算，区分独立标定、综合估计与先验；按输入基准统一换算。</small></span></label><label class="pricing-choice"><input type="radio" name="pricingMode" value="credits"><span><b>Codex Credits</b><small>从公开 Credits 价估算，区分独立标定、综合估计与先验；按输入基准统一换算。</small></span></label><label class="pricing-choice"><input type="radio" name="pricingMode" value="custom"><span><b>自定义美元价格</b><small>逐模型编辑价格；预测只测量当前周期容量，不应用学习器价格调整。</small></span></label></div><div class="pricing-anchor" id="pricingAnchor"><label>锚定模型 <select id="anchorModel"></select></label></div><div class="custom-price-editor" id="customPriceEditor" hidden><div class="custom-price-options"><label>Fast 倍率 <input id="customFastMultiplier" type="number" min="0.1" max="100" step="0.1"></label><label><input id="customLongContext" type="checkbox">长上下文价格</label><label>阈值 Token <input id="customLongThreshold" type="number" min="1024" max="10000000" step="1"></label><button id="restoreOfficialPrices" type="button">恢复官方价格</button></div><div class="cycle-table-wrap custom-price-scroll"><table class="cycle-table"><thead><tr><th>模型</th><th>输入 $/1M</th><th>缓存读取 $/1M</th><th>输出 $/1M</th><th>缓存写入 $/1M</th></tr></thead><tbody id="customPriceRows"></tbody></table></div></div><div class="pricing-save-line"><button id="savePricingSettings" class="primary" type="button">保存并重算</button><span class="pricing-save-status" id="pricingSaveStatus" role="status"></span></div><div class="pricing-task-progress" id="pricingTaskProgress" hidden><div class="capacity-bar"><i id="pricingTaskBar"></i></div><span id="pricingTaskText"></span></div></section>
-<section class="chart price-preview"><div class="section-head"><div><h2>价格表</h2><div class="sub" id="priceComparison">—</div></div></div><div class="cycle-table-wrap price-preview-scroll"><table class="cycle-table"><thead><tr><th>模型</th><th>输入</th><th>缓存读取</th><th>输出</th><th>缓存写入</th><th>Fast 倍率</th><th>长上下文输入倍率</th></tr></thead><tbody id="pricePreviewRows"></tbody></table></div></section>
+<section class="pricing-settings pricing-v015" aria-labelledby="pricingTitle"><div class="section-head"><div><h2 id="pricingTitle">计价口径</h2></div></div><div class="pricing-choice-list"><label class="pricing-choice"><input type="radio" name="pricingMode" value="api"><span><b>官方 API · 美元</b><small>从官方 API 价估算，区分独立标定、综合估计与先验；按输入基准统一换算。</small></span></label><label class="pricing-choice"><input type="radio" name="pricingMode" value="credits"><span><b>Codex Credits</b><small>从公开 Credits 价估算，区分独立标定、综合估计与先验；按输入基准统一换算。</small></span></label><label class="pricing-choice"><input type="radio" name="pricingMode" value="custom"><span><b>自定义美元价格</b><small>逐模型编辑价格；预测只测量当前周期容量，不应用学习器价格调整。</small></span></label></div><div class="pricing-anchor" id="pricingAnchor"><label>锚定模型 <select id="anchorModel"></select></label></div><div class="custom-price-editor" id="customPriceEditor" hidden><div class="custom-price-options"><label>Fast 倍率 <input id="customFastMultiplier" type="number" min="0.1" max="100" step="0.1"></label><label><input id="customLongContext" type="checkbox">长上下文价格</label><label>阈值 Token <input id="customLongThreshold" type="number" min="1024" max="10000000" step="1"></label><button id="restoreOfficialPrices" type="button">恢复官方价格</button></div>
+<div class="cycle-table-wrap custom-price-scroll"><table class="cycle-table"><thead><tr><th>模型</th><th>输入 $/1M</th><th>缓存读取 $/1M</th><th>输出 $/1M</th><th>缓存写入 $/1M</th><th>Ultrafast 倍率</th></tr></thead><tbody id="customPriceRows"></tbody></table></div></div><div class="pricing-save-line"><button id="savePricingSettings" class="primary" type="button">保存并重算</button><span class="pricing-save-status" id="pricingSaveStatus" role="status"></span></div><div class="pricing-task-progress" id="pricingTaskProgress" hidden><div class="capacity-bar"><i id="pricingTaskBar"></i></div><span id="pricingTaskText"></span></div></section>
+<section class="chart price-preview"><div class="section-head"><div><h2>价格表</h2><div class="sub" id="priceComparison">—</div></div></div><div class="cycle-table-wrap price-preview-scroll"><table class="cycle-table"><thead><tr><th>模型</th><th>输入</th><th>缓存读取</th><th>输出</th><th>缓存写入</th><th>Fast 倍率</th><th>Ultrafast 倍率</th><th>长上下文输入倍率</th></tr></thead><tbody id="pricePreviewRows"></tbody></table></div></section>
 <section class="chart overview"><div class="section-head"><div><h2>全部账号额度概览</h2><div class="sub">合并 CPA 中已配置的 Codex OAuth 与插件采样；自动合并展示 5 小时与周额度；点击有样本的账号查看详情</div></div><div class="overview-head-actions"><span class="sub" id="overviewCount">—</span><button id="overviewClearFilters" type="button">清除筛选</button><button id="overviewToggle" type="button" aria-expanded="true" aria-controls="overviewBody">折叠概览</button></div></div><div class="overview-body" id="overviewBody"><div class="overview-table-wrap"><table class="overview-table"><thead><tr class="overview-heading-row"><th><button class="overview-sort" type="button" data-sort-key="account"><span>账号</span><i class="overview-sort-indicator" aria-hidden="true">↕</i></button></th><th><button class="overview-sort" type="button" data-sort-key="plan"><span>计划类型</span><i class="overview-sort-indicator" aria-hidden="true">↕</i></button></th><th><button class="overview-sort" type="button" data-sort-key="remaining"><span>当前剩余额度</span><i class="overview-sort-indicator" aria-hidden="true">↕</i></button></th><th><button class="overview-sort" type="button" data-sort-key="reset"><span>重置时间</span><i class="overview-sort-indicator" aria-hidden="true">↕</i></button></th><th><button class="overview-sort" type="button" data-sort-key="requests"><span>CPA 请求数</span><i class="overview-sort-indicator" aria-hidden="true">↕</i></button></th><th><button class="overview-sort" type="button" data-sort-key="tokens"><span>CPA Token</span><i class="overview-sort-indicator" aria-hidden="true">↕</i></button></th><th><button class="overview-sort" type="button" data-sort-key="cost"><span>CPA 计价值</span><i class="overview-sort-indicator" aria-hidden="true">↕</i></button></th><th><button class="overview-sort" type="button" data-sort-key="capacity"><span>完整周期容量估计</span><i class="overview-sort-indicator" aria-hidden="true">↕</i></button></th><th><button class="overview-sort" type="button" data-sort-key="confidence"><span>采样充分程度</span><i class="overview-sort-indicator" aria-hidden="true">↕</i></button></th><th><button class="overview-sort" type="button" data-sort-key="forecast"><span>预计耗尽 / 状态</span><i class="overview-sort-indicator" aria-hidden="true">↕</i></button></th></tr><tr class="overview-filter-row"><th><input class="overview-filter" data-overview-filter="account"></th><th><input class="overview-filter" data-overview-filter="plan"></th><th><input class="overview-filter" data-overview-filter="remaining"></th><th><input class="overview-filter" data-overview-filter="reset"></th><th><input class="overview-filter" data-overview-filter="requests"></th><th><input class="overview-filter" data-overview-filter="tokens"></th><th><input class="overview-filter" data-overview-filter="cost"></th><th><input class="overview-filter" data-overview-filter="capacity"></th><th><input class="overview-filter" data-overview-filter="confidence"></th><th><input class="overview-filter" data-overview-filter="forecast"></th></tr></thead><tbody id="overviewRows"></tbody></table></div></div></section>
 <section class="collection-settings" aria-labelledby="coverageTitle"><div class="collection-header"><div><h2 id="coverageTitle">本账号采集范围</h2><div class="collection-account" id="coverageAccount"></div></div><div class="collection-controls"><label for="coverageMode"><span id="coverageModeLabel">用量入口</span><select id="coverageMode" aria-describedby="coverageExplanation"></select></label><button id="saveCoverageSettings" type="button" class="primary" disabled>保存</button></div></div><p class="collection-explanation" id="coverageExplanation">假设全部用量经过 CPA</p><div class="collection-facts"><span id="coverageSources"></span><span id="coverageObservedAt"></span><span id="coverageSampleQuality"></span></div><span class="collection-status" id="coverageSaveStatus" role="status" aria-live="polite"></span></section>
 
@@ -337,8 +338,10 @@ const messages = {
     pricingOfficialMultiplier: '{source} {value}×',
     pricingSourceOfficial: '官方',
     pricingSourceEstimate: 'API 折算',
-    creditsVsAPI: 'Credits 基础价约为官方 API 美元价×25；公开 Fast 单价为 2 倍，套餐用量倍率另行学习。缓存写入和长上下文另有规则。',
-    pricingFastLongComparison: 'Fast 与长上下文列同时列出计算倍率及官方倍率。',
+    creditsVsAPI: 'Credits 基础价约为 API 美元价的 25 倍。Ultrafast 按模型单独标定，付费倍率与套餐用量倍率可能不同。',
+    pricingFastLongComparison: 'Fast、Ultrafast 与长上下文分别显示计算倍率及公开倍率。',
+    pricingIncludedMultiplier: '套餐 {value}×',
+    pricingAutomatic: '自动',
     pricingRestorePending: '已恢复官方价格；点击保存后生效。',
     pricingTaskStatus: '{status} · {percent}% · 请求 {events}/{total} · 样本 {samples}/{sampleTotal}',
     pricingTaskqueued: '排队中',
@@ -391,6 +394,7 @@ const messages = {
     weightsGuideCache: '保留缓存命中比例不同的正常任务。',
     weightsGuideOutput: '保留输出占比不同的正常任务。',
     weightsGuideFast: '在同一模型、同一周期比较 Standard 与 Fast 的相近任务。',
+    weightsGuideUltrafast: '在同一周期比较该模型 Standard 与 Ultrafast 下上下文长度相近的任务。',
     weightsGuideLong: '在同一模型、同一周期保留长上下文阈值两侧的自然任务对照。',
     weightsIndependentComponents: '保留可独立标定的项；尚不能拆开的其余项尝试联合倍率，经对照和时间验证后应用。联合倍率不等于单项独立实测，也不重复作用于已有独立项。',
     weightsReferenceHeading: '所选标定基准 · {count}/2 项独立标定（缓存、输出）',
@@ -703,8 +707,10 @@ const messages = {
     pricingOfficialMultiplier: '{source} {value}×',
     pricingSourceOfficial: 'Official',
     pricingSourceEstimate: 'API-derived',
-    creditsVsAPI: 'Credit base rates are about 25× API USD rates. Published Fast rates are 2×; included-quota multipliers are learned separately. Cache writes and long context have separate rules.',
-    pricingFastLongComparison: 'Fast and long-context columns show calculated and official multipliers.',
+    creditsVsAPI: 'Credit base rates are about 25× API USD rates. Ultrafast is calibrated per model; paid and included usage can have different multipliers.',
+    pricingFastLongComparison: 'Fast, Ultrafast and long context show calculated and published multipliers separately.',
+    pricingIncludedMultiplier: 'Included {value}×',
+    pricingAutomatic: 'Auto',
     pricingRestorePending: 'Official prices restored locally; save to apply.',
     pricingTaskStatus: '{status} · {percent}% · requests {events}/{total} · samples {samples}/{sampleTotal}',
     pricingTaskqueued: 'Queued',
@@ -757,6 +763,7 @@ const messages = {
     weightsGuideCache: 'Keep normal tasks with different cache-hit shares.',
     weightsGuideOutput: 'Keep normal tasks with different output shares.',
     weightsGuideFast: 'Compare similar Standard and Fast tasks on the same model within one cycle.',
+    weightsGuideUltrafast: 'Compare Standard and Ultrafast tasks of similar context length on this model within one cycle.',
     weightsGuideLong: 'Keep natural tasks on both sides of the long-context threshold for the same model and cycle.',
     weightsIndependentComponents: 'Keep independently calibrated components and test a joint multiplier for the unseparated remainder. Contrasts and chronological validation govern application; joint evidence is not separate token rates and never multiplies independent components again.',
     weightsReferenceHeading: 'Selected calibration reference · {count}/2 independently calibrated (cache, output)',
@@ -978,6 +985,7 @@ const staticEnglish = {
 	'逐模型编辑价格；预测只测量当前周期容量，不应用学习器价格调整。': 'Edit prices by model. Forecasts measure cycle capacity without learner price adjustments.',
 	'锚定模型': 'Anchor model',
 	'Fast 倍率': 'Fast multiplier',
+	'Ultrafast 倍率': 'Ultrafast multiplier',
 	'长上下文价格': 'Long-context pricing',
 	'阈值 Token': 'Threshold Tokens',
 	'恢复官方价格': 'Restore official prices',
@@ -2383,7 +2391,7 @@ function renderWeightCard(fit, backtest) {
   modelHelp.textContent = tr('weightsModelHelp');
   modelDiagnostics.append(modelHelp);
   const guidance = [...(fit.guidance || [])].filter(item => !item.completed).sort((a,b) => Number(b.priority || 0)-Number(a.priority || 0));
-  const actionKeys = {model_contrast:'weightsGuideModel',input_contrast:'weightsGuideInput',cache_contrast:'weightsGuideCache',output_contrast:'weightsGuideOutput',fast_contrast:'weightsGuideFast',long_contrast:'weightsGuideLong'};
+  const actionKeys = {model_contrast:'weightsGuideModel',input_contrast:'weightsGuideInput',cache_contrast:'weightsGuideCache',output_contrast:'weightsGuideOutput',fast_contrast:'weightsGuideFast',ultrafast_contrast:'weightsGuideUltrafast',long_contrast:'weightsGuideLong'};
   const actions = guidance.filter(item => actionKeys[item.action]).slice(0,3).map(item => (item.model ? item.model + ': ' : '') + tr(actionKeys[item.action]));
   $('#weightAction').hidden = !actions.length;
   $('#weightAction').textContent = actions.length ? tr('weightsGuidanceHeading') + ' · ' + actions.join(' ') : '';
@@ -2938,11 +2946,17 @@ function renderCustomPriceEditor(prices) {
     model.textContent = official.model;
     row.append(model);
     let chosen = customDraftPrices[official.model] || official;
-    for (const field of ['input','cache_read','output','cache_write']) {
+    for (const field of ['input','cache_read','output','cache_write','ultrafast_multiplier']) {
       let cell = document.createElement('td');
       let input = document.createElement('input');
       input.type = 'number'; input.min = '0'; input.max = '1000000'; input.step = 'any';
       input.value = Number(chosen[field] || 0);
+      if (field === 'ultrafast_multiplier') {
+        input.min = '0.1';
+        input.max = '100';
+        input.placeholder = tr('pricingAutomatic');
+        if (!chosen[field]) input.value = '';
+      }
       input.setAttribute('aria-label', official.model + ' ' + field);
       input.oninput = () => {
         if (!customDraftPrices[official.model]) customDraftPrices[official.model] = {
@@ -2977,9 +2991,9 @@ function renderPricePreview(data) {
   let unit = data.settings && data.settings.value_unit || pricingUnitLabel();
   let body = $('#pricePreviewRows');
   body.replaceChildren();
-  let priority = ['gpt-6.2-astra','gpt-6.2-sol','gpt-6-chat-thinking','gpt-6-astra','gpt-6.1-sol','gpt-6.1-terra','gpt-6-sol','gpt-6-luna','gpt-5.6-sol','gpt-5.6-terra','gpt-5.6-luna'];
+  let priority = ['gpt-6.3-astra','gpt-6.2-astra','gpt-6.2-sol','gpt-6-chat-thinking','gpt-6-astra','gpt-6.1-sol','gpt-6.1-terra','gpt-6-sol','gpt-6-luna','gpt-5.6-sol','gpt-5.6-terra','gpt-5.6-luna'];
   let rows = (data.rows || []).filter(item => priority.includes(item.model)
-    || item.model === data.settings?.anchor_model || item.observed || item.codex_credit_input > 0);
+    || item.model === data.settings?.anchor_model || item.observed || item.codex_credit_input > 0 || item.ultrafast_multiplier > 0);
   rows = [...rows].sort((a,b) => {
     let ia=priority.indexOf(a.model), ib=priority.indexOf(b.model);
     if (ia<0) ia=1000; if (ib<0) ib=1000;
@@ -2991,7 +3005,7 @@ function renderPricePreview(data) {
     if (item.available === false) {
       model.textContent = item.model;
       let unavailable = document.createElement('td');
-      unavailable.colSpan = 6;
+      unavailable.colSpan = 7;
       unavailable.textContent = tr('priceUnavailable');
       row.append(model, unavailable);
       body.append(row);
@@ -3126,12 +3140,27 @@ function renderPricePreview(data) {
       cell.append(small);
       row.append(cell);
     }
-    for (const [computed,official,uncertainty,source] of [[item.fast_multiplier,item.official_fast_multiplier,item.fast_uncertainty_percent,item.fast_source],[item.long_multiplier,item.official_long_multiplier,item.long_uncertainty_percent,item.long_source]]) {
-      let cell=document.createElement('td');
-      cell.textContent=Number(computed || 1).toFixed(2)+'×';
-      let small=document.createElement('small');small.textContent=tr('pricingOfficialMultiplier',{source:tr(item.official_listed === false ? 'pricingSourceEstimate' : 'pricingSourceOfficial'),value:Number(official || 1).toFixed(2)})+(Number(uncertainty || 0)>0?' · ±'+Number(uncertainty).toFixed(1)+'%':'');
-      if (source && activePricingMode()!=='custom') small.textContent += ' · ' + tr(source==='provisional'?'pricingComponentProvisional':source==='independent'?'pricingComponentCalibrated':'pricingModifierOfficial');
-      cell.append(small);row.append(cell);
+    for (const modifier of ['fast','ultrafast','long']) {
+      const computed = item[modifier+'_multiplier'];
+      const official = item['official_'+modifier+'_multiplier'];
+      const uncertainty = item[modifier+'_uncertainty_percent'];
+      const source = item[modifier+'_source'];
+      const cell = document.createElement('td');
+      cell.dataset.modifier = modifier;
+      cell.textContent = computed > 0 ? Number(computed).toFixed(2)+'×' : '—';
+      const details = [];
+      if (official > 0) details.push(tr('pricingOfficialMultiplier',{source:tr(item.official_listed === false ? 'pricingSourceEstimate' : 'pricingSourceOfficial'),value:Number(official).toFixed(2)}));
+      if (modifier === 'ultrafast' && item.included_ultrafast_multiplier > 0) {
+        details.push(tr('pricingIncludedMultiplier',{value:Number(item.included_ultrafast_multiplier).toFixed(2)}));
+      }
+      if (uncertainty > 0) details.push('±'+Number(uncertainty).toFixed(1)+'%');
+      if (source && activePricingMode() !== 'custom') details.push(tr(source==='provisional'?'pricingComponentProvisional':source==='independent'?'pricingComponentCalibrated':'pricingModifierOfficial'));
+      if (details.length) {
+        const small = document.createElement('small');
+        small.textContent = details.join(' · ');
+        cell.append(small);
+      }
+      row.append(cell);
     }
     body.append(row);
   });

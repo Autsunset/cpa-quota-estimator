@@ -193,6 +193,12 @@ button:disabled { cursor: not-allowed; }
 .wb-panel .pricing-choice:has(input:checked) { background: var(--surface-tint); }
 .wb-panel .pricing-save-line { justify-content: flex-start; }
 .wb-panel .price-preview-scroll,.wb-panel .custom-price-scroll { max-height: 460px; }
+.wb-panel .price-preview td small { min-width: 0; }
+@media (min-width: 761px) {
+  .wb-panel .price-preview table { table-layout: fixed; }
+  .wb-panel .price-preview th:first-child { width: 18%; }
+  .wb-panel .price-preview :is(th,td) { padding: 10px 6px; white-space: normal; overflow-wrap: anywhere; }
+}
 .wb-panel .guided-calibration,.wb-panel .weight-card { padding: 22px 0; }
 .wb-panel .calibration-progress > div,.wb-panel .monthly-item,.wb-panel .capacity-item { background: var(--surface-raised); }
 .wb-panel .spark-section { padding: 21px 0; border-top: 1px solid var(--line); background: transparent; }
