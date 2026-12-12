@@ -5,6 +5,8 @@ import (
 	"sort"
 )
 
+const maxPrequentialFitsPerLag = 12
+
 type backtestScore struct {
 	Mode         string  `json:"mode"`
 	MAE          float64 `json:"mae"`
@@ -143,6 +145,17 @@ func (a scoreAccumulator) result(mode string) backtestScore {
 	return result
 }
 
+func prequentialFitSchedule(segmentCount int) (start, stride, fits int) {
+	if segmentCount < 25 {
+		return segmentCount, 25, 0
+	}
+	start = max(25, segmentCount*40/100)
+	testCount := segmentCount - start
+	stride = max(25, (testCount+maxPrequentialFitsPerLag-1)/maxPrequentialFitsPerLag)
+	fits = 1 + max(0, testCount-1)/stride
+	return start, stride, fits
+}
+
 func prequentialScores(eligible []quotaSegment, prices map[string]price, opts weightLearnerOptions) ([]backtestScore, error) {
 	opts = weightOptionsWithDefaults(opts)
 	const modelDiagnostic = "weights_model"
@@ -151,16 +164,13 @@ func prequentialScores(eligible []quotaSegment, prices map[string]price, opts we
 	for _, mode := range modes {
 		accumulators[mode] = &scoreAccumulator{}
 	}
-	if len(eligible) < 25 {
+	start, stride, fitCount := prequentialFitSchedule(len(eligible))
+	if fitCount == 0 {
 		var empty []backtestScore
 		for _, mode := range modes {
 			empty = append(empty, accumulators[mode].result(mode))
 		}
 		return empty, nil
-	}
-	start := len(eligible) * 40 / 100
-	if start < 25 {
-		start = 25
 	}
 	training := eligible[:start]
 	cutoff := training[len(training)-1].EndAt
@@ -184,9 +194,7 @@ func prequentialScores(eligible []quotaSegment, prices map[string]price, opts we
 		if err := opts.contextError(); err != nil {
 			return nil, err
 		}
-		// Shared model factors are refreshed at a fixed cadence; every cycle
-		// scale is updated after each observed crossing below.
-		if index > start && (index-start)%25 == 0 {
+		if index > start && (index-start)%stride == 0 {
 			learnedFit, err = fitQuotaWeights(eligible[:index], prices, eligible[index-1].EndAt, opts)
 			if err != nil {
 				return nil, err
@@ -267,10 +275,8 @@ func rollingBacktestProgress(byLag map[int][]quotaSegment, prices map[string]pri
 		}
 		sortSegmentsChronologically(eligible)
 		eligibleByLag[lag] = eligible
-		if len(eligible) >= 25 {
-			start := max(25, len(eligible)*40/100)
-			total += 1 + max(0, len(eligible)-start-1)/25
-		}
+		_, _, fits := prequentialFitSchedule(len(eligible))
+		total += fits
 	}
 	done := 0
 	if progress != nil {
