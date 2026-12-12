@@ -583,13 +583,13 @@ func (a *app) recordUsage(r usageRecord) error {
 	if err != nil {
 		return err
 	}
-	cost := float64(0)
-	if ok {
-		cost = calculateCost(p, r.Detail, r.ServiceTier, a.cfg)
-	}
 	requested := r.RequestedAt.Unix()
 	if r.RequestedAt.IsZero() {
 		requested = time.Now().Unix()
+	}
+	cost := float64(0)
+	if ok {
+		cost = calculateCostAt(p, r.Detail, r.ServiceTier, a.cfg, requested)
 	}
 	observed := requested
 	if !r.RequestedAt.IsZero() {
@@ -672,7 +672,7 @@ func (a *app) recordUsage(r usageRecord) error {
 		return err
 	}
 	if !r.Failed && total > 0 && creditModelID.MatchString(normalizeModel(r.Model)) &&
-		(!ok || (p.Input <= 0 && p.Output <= 0 && p.Codex.Input <= 0)) {
+		(!ok || (p.Input <= 0 && p.Output <= 0 && p.Codex.Input <= 0) || isUltrafastTier(r.ServiceTier) && cost == 0) {
 		select {
 		case a.priceSyncWake <- struct{}{}:
 		default:

@@ -33,7 +33,11 @@ func assessComponentIdentifiability(segments []quotaSegment, prices map[string]p
 		}
 	}
 	n := len(diagnostics)
-	columns := make([][]float64, n+2)
+	ultrafastColumns := make(map[string]int)
+	for index, model := range observedUltrafastModels(segments) {
+		ultrafastColumns[model] = n + 2 + index
+	}
+	columns := make([][]float64, n+2+len(ultrafastColumns))
 	for i := range columns {
 		columns[i] = make([]float64, len(segments))
 	}
@@ -70,6 +74,11 @@ func assessComponentIdentifiability(segments []quotaSegment, prices map[string]p
 				}
 				if f.Fast {
 					columns[n][i] += value
+				}
+				if f.Ultrafast {
+					if index, ok := ultrafastColumns[normalizeModel(f.Model)]; ok {
+						columns[index][i] += value
+					}
 				}
 				if f.Long {
 					columns[n+1][i] += value

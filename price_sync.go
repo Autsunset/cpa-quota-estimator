@@ -19,7 +19,8 @@ const codexPricingURL = "https://learn.chatgpt.com/docs/pricing"
 const priceSyncCooldown = time.Hour
 
 type codexCreditRates struct {
-	Input, Cached, Output, Fast float64
+	Input, Cached, Output, Fast  float64
+	Ultrafast, UltrafastIncluded float64
 }
 
 func (p price) codexCreditPrice() (price, bool) {
@@ -37,7 +38,7 @@ func (p price) codexFastMultiplier() float64 {
 		return p.Codex.Fast
 	}
 	switch p.Model {
-	case "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra",
+	case "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra",
 		"gpt-6-sol", "gpt-6-luna", "gpt-5.6", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5", "gpt-5.4":
 		return 2
 	default:
@@ -55,14 +56,15 @@ func validPriceRates(rates ...float64) bool {
 }
 
 var (
-	creditHeading = regexp.MustCompile(`(?m)^## ([^\n\r]+)`)
-	creditTable   = regexp.MustCompile(`(?is)<table\b[^>]*>(.*?)</table>`)
-	creditBody    = regexp.MustCompile(`(?is)<tbody\b[^>]*>(.*?)</tbody>`)
-	creditRow     = regexp.MustCompile(`(?is)<tr\b[^>]*>(.*?)</tr>`)
-	creditCell    = regexp.MustCompile(`(?is)<td\b[^>]*>(.*?)</td>`)
-	creditBreak   = regexp.MustCompile(`(?i)<br\s*/?>`)
-	creditTag     = regexp.MustCompile(`<[^>]+>`)
-	creditModelID = regexp.MustCompile(`^gpt-[a-z0-9]+(?:[.-][a-z0-9]+)*$`)
+	creditHeading    = regexp.MustCompile(`(?m)^## ([^\n\r]+)`)
+	ultrafastHeading = regexp.MustCompile(`(?im)^[ \t#*_]*(?:<[^>\n]+>)*ultrafast(?:<[^>\n]+>)*[ \t*_\r]*$`)
+	creditTable      = regexp.MustCompile(`(?is)<table\b[^>]*>(.*?)</table>`)
+	creditBody       = regexp.MustCompile(`(?is)<tbody\b[^>]*>(.*?)</tbody>`)
+	creditRow        = regexp.MustCompile(`(?is)<tr\b[^>]*>(.*?)</tr>`)
+	creditCell       = regexp.MustCompile(`(?is)<td\b[^>]*>(.*?)</td>`)
+	creditBreak      = regexp.MustCompile(`(?i)<br\s*/?>`)
+	creditTag        = regexp.MustCompile(`<[^>]+>`)
+	creditModelID    = regexp.MustCompile(`^gpt-[a-z0-9]+(?:[.-][a-z0-9]+)*$`)
 )
 
 func creditSection(doc, heading string) string {
@@ -149,30 +151,42 @@ func decodeCodexCredits(doc string) (map[string]codexCreditRates, error) {
 	if len(rates) == 0 {
 		return nil, fmt.Errorf("no usable Codex token rates")
 	}
-	speed := creditSection(doc, "Speed multipliers")
-	for _, label := range []string{"\nUltrafast\n", "\n### Ultrafast\n"} {
-		if fast, _, found := strings.Cut(speed, label); found {
-			speed = fast
-		}
+	sections := ultrafastHeading.Split(creditSection(doc, "Speed multipliers"), 2)
+	for index, section := range sections {
+		decodeSpeedMultipliers(section, index == 1, rates)
 	}
-	markdownPriceRows(speed, func(fields []string) {
+	return rates, nil
+}
+
+func decodeSpeedMultipliers(section string, ultrafast bool, rates map[string]codexCreditRates) {
+	markdownPriceRows(section, func(fields []string) {
 		if len(fields) != 3 {
 			return
 		}
-		fast, ok := creditNumber(fields[2])
-		if !ok || fast <= 0 {
+		paidText, _, _ := strings.Cut(creditText(fields[2]), "/")
+		paid, paidOK := creditNumber(strings.TrimRight(paidText, "\\* \t"))
+		included, includedOK := creditNumber(fields[1])
+		if !paidOK && (!ultrafast || !includedOK) {
 			return
 		}
 		for _, label := range strings.Split(creditBreak.ReplaceAllString(fields[0], "\n"), "\n") {
 			for _, model := range creditModelIDs(label) {
 				if rate, found := rates[model]; found {
-					rate.Fast = fast
+					if ultrafast {
+						if paidOK && paid > 0 {
+							rate.Ultrafast = paid
+						}
+						if includedOK && included > 0 {
+							rate.UltrafastIncluded = included
+						}
+					} else if paid > 0 {
+						rate.Fast = paid
+					}
 					rates[model] = rate
 				}
 			}
 		}
 	})
-	return rates, nil
 }
 
 type priceSyncResult struct {

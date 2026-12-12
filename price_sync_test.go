@@ -17,11 +17,14 @@ func TestDecodeCodexCreditsRateCard(t *testing.T) {
 Fast
 
 | Model | Included usage | Credits / PAYG |
-| GPT-6.2 Astra<br /> GPT-6.2 Sol | 2x | 2x |
+| GPT-6.3 Astra<br />GPT-6.2 Astra<br /> GPT-6.2 Sol | 2x | 2x |
 | GPT-7 Sol | 2.5x | 1.5x |
 
-Ultrafast
-| GPT-6.2 Astra | 6x | 3x |
+### Ultrafast
+| GPT-6.2 Astra<br>GPT-6.2 Sol | 6x | 3x\* / 6x |
+| GPT-6 Astra | 8x | 6x |
+| GPT-6.1 Sol | 8x | 6x |
+| GPT-7 Sol | 7× | 4× |
 
 ## Token rates
 <table><tbody>
@@ -30,6 +33,9 @@ Ultrafast
 </tbody><tfoot><tr><td colspan="4">Not a rate</td></tr></tfoot></table>
 
 | GPT-6.2 Sol | 50 | 2.5 | 250 |
+| GPT-6.3 Astra | 200 | 10 | 1,000 |
+| GPT-6 Astra | 250 | 25 | 1,250 |
+| GPT-6.1 Sol | 50 | 2.5 | 250 |
 | GPT-7 Sol | 80 | 4 | 400 |
 | GPT-7 Astra | 500 | -12 | 850 |
 
@@ -39,9 +45,12 @@ Ultrafast
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rates) != 3 || rates["gpt-6.2-astra"] != (codexCreditRates{200, 10, 1000, 2}) ||
-		rates["gpt-6.2-sol"] != (codexCreditRates{50, 2.5, 250, 2}) ||
-		rates["gpt-7-sol"] != (codexCreditRates{80, 4, 400, 1.5}) {
+	if len(rates) != 6 || rates["gpt-6.3-astra"] != (codexCreditRates{200, 10, 1000, 2, 0, 0}) ||
+		rates["gpt-6-astra"] != (codexCreditRates{250, 25, 1250, 0, 6, 8}) ||
+		rates["gpt-6.1-sol"] != (codexCreditRates{50, 2.5, 250, 0, 6, 8}) ||
+		rates["gpt-6.2-astra"] != (codexCreditRates{200, 10, 1000, 2, 3, 6}) ||
+		rates["gpt-6.2-sol"] != (codexCreditRates{50, 2.5, 250, 2, 3, 6}) ||
+		rates["gpt-7-sol"] != (codexCreditRates{80, 4, 400, 1.5, 4, 7}) {
 		t.Fatalf("unexpected rate card: %+v", rates)
 	}
 	if _, err := decodeCodexCredits("## Error\nService unavailable"); err == nil {
@@ -159,7 +168,7 @@ func TestPriceSyncRepricesPreviouslyUnpricedModelAndRetainsLastGoodRates(t *test
 		t.Fatal(err)
 	}
 	p, found, err = reopened.getPrice(ctx, model)
-	if err != nil || !found || p.Input != 1 || p.Codex != (codexCreditRates{30, 1.5, 120, 1.5}) {
+	if err != nil || !found || p.Input != 1 || p.Codex != (codexCreditRates{30, 1.5, 120, 1.5, 0, 0}) {
 		t.Fatalf("API sync or cached credits lost on reopen: %+v %t %v", p, found, err)
 	}
 	p, _, err = reopened.getPrice(ctx, "gpt-6.2-astra")

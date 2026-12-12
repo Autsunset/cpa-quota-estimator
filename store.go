@@ -152,6 +152,7 @@ CREATE TABLE IF NOT EXISTS model_prices (
  fast_output REAL NOT NULL DEFAULT 0,
  fast_cache_read REAL NOT NULL DEFAULT 0,
  fast_cache_write REAL NOT NULL DEFAULT 0,
+ ultrafast REAL NOT NULL DEFAULT 0,
  source TEXT NOT NULL DEFAULT '',
  updated_at INTEGER NOT NULL DEFAULT 0
 );
@@ -161,11 +162,18 @@ CREATE TABLE IF NOT EXISTS codex_credit_prices (
  input REAL NOT NULL,
  cached REAL NOT NULL,
  output REAL NOT NULL,
- fast REAL NOT NULL
+ fast REAL NOT NULL,
+ ultrafast REAL NOT NULL DEFAULT 0,
+ ultrafast_included REAL NOT NULL DEFAULT 0
 );
 `)
 	if err != nil {
 		return err
+	}
+	for _, column := range [][2]string{{"model_prices", "ultrafast"}, {"codex_credit_prices", "ultrafast"}, {"codex_credit_prices", "ultrafast_included"}} {
+		if err = ensureColumn(s.db, column[0], column[1], "REAL NOT NULL DEFAULT 0"); err != nil {
+			return err
+		}
 	}
 	if err = ensureColumn(s.db, "usage_events", "cycle_id", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
@@ -438,18 +446,20 @@ func (s *store) writePriceCatalog(ctx context.Context, prices []price, credits m
 		return err
 	}
 	defer tx.Rollback()
-	stmt, err := tx.PrepareContext(ctx, `INSERT INTO model_prices(model,input,output,cache_read,cache_write,long_input,long_output,long_cache_read,long_cache_write,fast_input,fast_output,fast_cache_read,fast_cache_write,source,updated_at)
-VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(model) DO UPDATE SET input=excluded.input,output=excluded.output,cache_read=excluded.cache_read,cache_write=excluded.cache_write,long_input=excluded.long_input,long_output=excluded.long_output,long_cache_read=excluded.long_cache_read,long_cache_write=excluded.long_cache_write,fast_input=excluded.fast_input,fast_output=excluded.fast_output,fast_cache_read=excluded.fast_cache_read,fast_cache_write=excluded.fast_cache_write,source=excluded.source,updated_at=excluded.updated_at
+	stmt, err := tx.PrepareContext(ctx, `INSERT INTO model_prices(model,input,output,cache_read,cache_write,long_input,long_output,long_cache_read,long_cache_write,fast_input,fast_output,fast_cache_read,fast_cache_write,source,updated_at,ultrafast)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(model) DO UPDATE SET input=excluded.input,output=excluded.output,cache_read=excluded.cache_read,cache_write=excluded.cache_write,long_input=excluded.long_input,long_output=excluded.long_output,long_cache_read=excluded.long_cache_read,long_cache_write=excluded.long_cache_write,fast_input=excluded.fast_input,fast_output=excluded.fast_output,fast_cache_read=excluded.fast_cache_read,fast_cache_write=excluded.fast_cache_write,source=excluded.source,updated_at=excluded.updated_at,
+ ultrafast=COALESCE(NULLIF(excluded.ultrafast,0),model_prices.ultrafast)
 WHERE (NOT ? OR (model_prices.input=0 AND model_prices.output=0)) AND
- (model_prices.input,model_prices.output,model_prices.cache_read,model_prices.cache_write,model_prices.long_input,model_prices.long_output,model_prices.long_cache_read,model_prices.long_cache_write,model_prices.fast_input,model_prices.fast_output,model_prices.fast_cache_read,model_prices.fast_cache_write,model_prices.source)
- IS NOT (excluded.input,excluded.output,excluded.cache_read,excluded.cache_write,excluded.long_input,excluded.long_output,excluded.long_cache_read,excluded.long_cache_write,excluded.fast_input,excluded.fast_output,excluded.fast_cache_read,excluded.fast_cache_write,excluded.source)`)
+ ((model_prices.input,model_prices.output,model_prices.cache_read,model_prices.cache_write,model_prices.long_input,model_prices.long_output,model_prices.long_cache_read,model_prices.long_cache_write,model_prices.fast_input,model_prices.fast_output,model_prices.fast_cache_read,model_prices.fast_cache_write,model_prices.source)
+ IS NOT (excluded.input,excluded.output,excluded.cache_read,excluded.cache_write,excluded.long_input,excluded.long_output,excluded.long_cache_read,excluded.long_cache_write,excluded.fast_input,excluded.fast_output,excluded.fast_cache_read,excluded.fast_cache_write,excluded.source)
+ OR (excluded.ultrafast>0 AND model_prices.ultrafast<>excluded.ultrafast))`)
 	if err != nil {
 		return err
 	}
 	defer stmt.Close()
 	var changed bool
 	for _, p := range prices {
-		result, err := stmt.ExecContext(ctx, p.Model, p.Input, p.Output, p.CacheRead, p.CacheWrite, p.LongInput, p.LongOutput, p.LongRead, p.LongWrite, p.FastInput, p.FastOutput, p.FastRead, p.FastWrite, p.Source, p.UpdatedAt, seed)
+		result, err := stmt.ExecContext(ctx, p.Model, p.Input, p.Output, p.CacheRead, p.CacheWrite, p.LongInput, p.LongOutput, p.LongRead, p.LongWrite, p.FastInput, p.FastOutput, p.FastRead, p.FastWrite, p.Source, p.UpdatedAt, p.Ultrafast, seed)
 		if err != nil {
 			return err
 		}
@@ -460,11 +470,16 @@ WHERE (NOT ? OR (model_prices.input=0 AND model_prices.output=0)) AND
 		if _, err = tx.ExecContext(ctx, `INSERT INTO model_prices(model) VALUES(?) ON CONFLICT(model) DO NOTHING`, model); err != nil {
 			return err
 		}
-		result, err := tx.ExecContext(ctx, `INSERT INTO codex_credit_prices(model,input,cached,output,fast) VALUES(?,?,?,?,?)
+		result, err := tx.ExecContext(ctx, `INSERT INTO codex_credit_prices(model,input,cached,output,fast,ultrafast,ultrafast_included) VALUES(?,?,?,?,?,?,?)
 ON CONFLICT(model) DO UPDATE SET input=excluded.input,cached=excluded.cached,output=excluded.output,
- fast=CASE WHEN excluded.fast>0 THEN excluded.fast ELSE codex_credit_prices.fast END
+ fast=COALESCE(NULLIF(excluded.fast,0),codex_credit_prices.fast),
+ ultrafast=COALESCE(NULLIF(excluded.ultrafast,0),codex_credit_prices.ultrafast),
+ ultrafast_included=COALESCE(NULLIF(excluded.ultrafast_included,0),codex_credit_prices.ultrafast_included)
 WHERE (codex_credit_prices.input,codex_credit_prices.cached,codex_credit_prices.output) IS NOT (excluded.input,excluded.cached,excluded.output)
- OR (excluded.fast>0 AND codex_credit_prices.fast<>excluded.fast)`, model, rate.Input, rate.Cached, rate.Output, rate.Fast)
+ OR (excluded.fast>0 AND codex_credit_prices.fast<>excluded.fast)
+ OR (excluded.ultrafast>0 AND codex_credit_prices.ultrafast<>excluded.ultrafast)
+ OR (excluded.ultrafast_included>0 AND codex_credit_prices.ultrafast_included<>excluded.ultrafast_included)`,
+			model, rate.Input, rate.Cached, rate.Output, rate.Fast, rate.Ultrafast, rate.UltrafastIncluded)
 		if err != nil {
 			return err
 		}
@@ -493,13 +508,14 @@ WHERE COALESCE((SELECT CAST(value AS INTEGER) FROM metadata WHERE key='price_cat
 
 const priceCatalogSelect = `SELECT p.model,p.input,p.output,p.cache_read,p.cache_write,p.long_input,p.long_output,p.long_cache_read,p.long_cache_write,
  p.fast_input,p.fast_output,p.fast_cache_read,p.fast_cache_write,p.source,p.updated_at,
- COALESCE(c.input,0),COALESCE(c.cached,0),COALESCE(c.output,0),COALESCE(c.fast,0)
+ p.ultrafast,COALESCE(c.input,0),COALESCE(c.cached,0),COALESCE(c.output,0),COALESCE(c.fast,0),COALESCE(c.ultrafast,0),COALESCE(c.ultrafast_included,0)
 FROM model_prices p LEFT JOIN codex_credit_prices c ON c.model=p.model`
 
 func scanCatalogPrice(row interface{ Scan(...any) error }) (price, error) {
 	var p price
 	err := row.Scan(&p.Model, &p.Input, &p.Output, &p.CacheRead, &p.CacheWrite, &p.LongInput, &p.LongOutput, &p.LongRead, &p.LongWrite,
-		&p.FastInput, &p.FastOutput, &p.FastRead, &p.FastWrite, &p.Source, &p.UpdatedAt, &p.Codex.Input, &p.Codex.Cached, &p.Codex.Output, &p.Codex.Fast)
+		&p.FastInput, &p.FastOutput, &p.FastRead, &p.FastWrite, &p.Source, &p.UpdatedAt, &p.Ultrafast,
+		&p.Codex.Input, &p.Codex.Cached, &p.Codex.Output, &p.Codex.Fast, &p.Codex.Ultrafast, &p.Codex.UltrafastIncluded)
 	return p, err
 }
 
@@ -665,6 +681,10 @@ func normalizeModel(model string) string {
 	m := strings.ToLower(strings.TrimSpace(model))
 	if i := strings.LastIndex(m, "/"); i >= 0 {
 		m = m[i+1:]
+	}
+	switch m {
+	case "gpt-6.3 astra", "gpt-6.3 astra xhigh", "gpt-6.3-astra xhigh", "gpt-6.3-astra(xhigh)", "gpt-6.3-astra-xhigh", "gpt-6.3-astra:xhigh":
+		return "gpt-6.3-astra"
 	}
 	return m
 }

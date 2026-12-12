@@ -83,7 +83,7 @@ func officialCodexCreditPrice(model string) (price, bool) {
 	model = normalizeModel(model)
 	var input, cached, output float64
 	switch model {
-	case "gpt-6.2-astra":
+	case "gpt-6.3-astra", "gpt-6.2-astra":
 		input, cached, output = 200, 10, 1000
 	case "gpt-6.2-sol":
 		input, cached, output = 50, 2.5, 250
@@ -212,6 +212,9 @@ func decodeCatalog(r io.Reader) ([]price, error) {
 			p.FastRead = fast.Cost.CacheRead
 			p.FastWrite = fast.Cost.CacheWrite
 		}
+		if ultra, ok := entry.Experimental.Modes["ultrafast"]; ok && p.Input > 0 && isFinitePositive(ultra.Cost.Input/p.Input) {
+			p.Ultrafast = ultra.Cost.Input / p.Input
+		}
 		out = append(out, p)
 	}
 	if len(out) == 0 {
@@ -225,7 +228,7 @@ func decodeCatalog(r io.Reader) ([]price, error) {
 func officialGPT6Price(model string) (price, bool) {
 	p := price{Model: normalizeModel(model), Source: "https://developers.openai.com/api/docs/pricing", UpdatedAt: time.Now().Unix()}
 	switch p.Model {
-	case "gpt-6.2-astra":
+	case "gpt-6.3-astra", "gpt-6.2-astra":
 		p.Input, p.Output, p.CacheRead, p.CacheWrite = 8, 40, .4, 10
 	case "gpt-6.2-sol":
 		p.Input, p.Output, p.CacheRead, p.CacheWrite = 2, 10, .1, 2.5
@@ -255,7 +258,7 @@ func officialGPT6Price(model string) (price, bool) {
 
 func seedPrices(ctx context.Context, s *store) error {
 	prices := []price{{Model: "gpt-6-chat-thinking"}}
-	for _, model := range []string{"gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"} {
+	for _, model := range []string{"gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"} {
 		p, _ := officialGPT6Price(model)
 		prices = append(prices, p)
 	}
@@ -263,6 +266,10 @@ func seedPrices(ctx context.Context, s *store) error {
 }
 
 func calculateCost(p price, d usageDetail, serviceTier string, cfg config) float64 {
+	return calculateCostAt(p, d, serviceTier, cfg, time.Now().Unix())
+}
+
+func calculateCostAt(p price, d usageDetail, serviceTier string, cfg config, requestedAt int64) float64 {
 	mode := normalizePricingMode(cfg.PricingMode)
 	effective, _ := cfg.effectiveModelPrice(p)
 	in, out, read, write := effective.Input, effective.Output, effective.CacheRead, effective.CacheWrite
@@ -303,20 +310,16 @@ func calculateCost(p price, d usageDetail, serviceTier string, cfg config) float
 			}
 		}
 	}
-	if isFastTier(serviceTier) {
-		fast := cfg.effectiveFastMultiplier(p)
-		in *= fast
-		out *= fast
-		read *= fast
-		write *= fast
-	}
-	if mode == pricingModeAPI {
+	multiplier := 1.0
+	switch {
+	case isUltrafastTier(serviceTier):
+		multiplier = cfg.effectiveUltrafastMultiplier(p, requestedAt)
+	case isFastTier(serviceTier):
+		multiplier = cfg.effectiveFastMultiplier(p)
+	case mode == pricingModeAPI:
 		switch strings.ToLower(strings.TrimSpace(serviceTier)) {
 		case "batch", "flex":
-			in *= .5
-			out *= .5
-			read *= .5
-			write *= .5
+			multiplier = .5
 		}
 	}
 	cacheRead := max(d.CacheReadTokens, d.CachedTokens)
@@ -325,7 +328,7 @@ func calculateCost(p price, d usageDetail, serviceTier string, cfg config) float
 	if uncached < 0 {
 		uncached = 0
 	}
-	return (float64(uncached)*in + float64(cacheRead)*read + float64(cacheWrite)*write + float64(d.OutputTokens)*out) / 1_000_000
+	return (float64(uncached)*in + float64(cacheRead)*read + float64(cacheWrite)*write + float64(d.OutputTokens)*out) / 1_000_000 * multiplier
 }
 
 func isFastTier(t string) bool {

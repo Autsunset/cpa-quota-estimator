@@ -166,6 +166,7 @@ type price struct {
 	FastOutput float64          `json:"fast_output"`
 	FastRead   float64          `json:"fast_cache_read"`
 	FastWrite  float64          `json:"fast_cache_write"`
+	Ultrafast  float64          `json:"api_ultrafast_multiplier,omitempty"`
 	Source     string           `json:"source"`
 	UpdatedAt  int64            `json:"updated_at"`
 	Codex      codexCreditRates `json:"-"`

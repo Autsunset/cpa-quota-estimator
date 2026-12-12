@@ -3,13 +3,15 @@ package main
 import (
 	"fmt"
 	"math"
+	"time"
 )
 
 type customModelPrice struct {
-	Input      float64 `json:"input"`
-	CacheRead  float64 `json:"cache_read"`
-	Output     float64 `json:"output"`
-	CacheWrite float64 `json:"cache_write"`
+	Input               float64 `json:"input"`
+	CacheRead           float64 `json:"cache_read"`
+	Output              float64 `json:"output"`
+	CacheWrite          float64 `json:"cache_write"`
+	UltrafastMultiplier float64 `json:"ultrafast_multiplier,omitempty"`
 }
 
 // Calibrated includes inverse-anchor ratios; Source distinguishes independent measurements.
@@ -23,32 +25,40 @@ type modelPriceAdjustment struct {
 }
 
 type modelPriceRow struct {
-	Model                  string                          `json:"model"`
-	Official               price                           `json:"official"`
-	OfficialListed         bool                            `json:"official_listed"`
-	Available              bool                            `json:"available"`
-	CodexCreditInput       float64                         `json:"codex_credit_input,omitempty"`
-	Observed               bool                            `json:"observed"`
-	Calculated             price                           `json:"calculated"`
-	Adjustment             modelPriceAdjustment            `json:"adjustment"`
-	ComponentAdjustments   map[string]modelPriceAdjustment `json:"component_adjustments"`
-	AnchorAdjustment       modelPriceAdjustment            `json:"anchor_adjustment"`
-	PooledEstimate         *pooledModelEstimate            `json:"pooled,omitempty"`
-	Guidance               []calibrationGuidance           `json:"guidance,omitempty"`
-	DifferencePercent      float64                         `json:"difference_percent"`
-	UncertaintyPercent     float64                         `json:"uncertainty_percent"`
-	OfficialFastMultiplier float64                         `json:"official_fast_multiplier"`
-	FastMultiplier         float64                         `json:"fast_multiplier"`
-	FastSource             string                          `json:"fast_source"`
-	LongSource             string                          `json:"long_source"`
-	FastUncertaintyPercent float64                         `json:"fast_uncertainty_percent"`
-	FastLong               *weightEstimate                 `json:"fast_long,omitempty"`
-	OfficialLongMultiplier float64                         `json:"official_long_multiplier"`
-	LongMultiplier         float64                         `json:"long_multiplier"`
-	LongUncertaintyPercent float64                         `json:"long_uncertainty_percent"`
+	Model                       string                          `json:"model"`
+	Official                    price                           `json:"official"`
+	OfficialListed              bool                            `json:"official_listed"`
+	Available                   bool                            `json:"available"`
+	CodexCreditInput            float64                         `json:"codex_credit_input,omitempty"`
+	Observed                    bool                            `json:"observed"`
+	Calculated                  price                           `json:"calculated"`
+	Adjustment                  modelPriceAdjustment            `json:"adjustment"`
+	ComponentAdjustments        map[string]modelPriceAdjustment `json:"component_adjustments"`
+	AnchorAdjustment            modelPriceAdjustment            `json:"anchor_adjustment"`
+	PooledEstimate              *pooledModelEstimate            `json:"pooled,omitempty"`
+	Guidance                    []calibrationGuidance           `json:"guidance,omitempty"`
+	DifferencePercent           float64                         `json:"difference_percent"`
+	UncertaintyPercent          float64                         `json:"uncertainty_percent"`
+	OfficialFastMultiplier      float64                         `json:"official_fast_multiplier"`
+	FastMultiplier              float64                         `json:"fast_multiplier"`
+	FastSource                  string                          `json:"fast_source"`
+	OfficialUltrafastMultiplier float64                         `json:"official_ultrafast_multiplier,omitempty"`
+	IncludedUltrafastMultiplier float64                         `json:"included_ultrafast_multiplier,omitempty"`
+	UltrafastMultiplier         float64                         `json:"ultrafast_multiplier,omitempty"`
+	UltrafastSource             string                          `json:"ultrafast_source,omitempty"`
+	UltrafastUncertaintyPercent float64                         `json:"ultrafast_uncertainty_percent,omitempty"`
+	LongSource                  string                          `json:"long_source"`
+	FastUncertaintyPercent      float64                         `json:"fast_uncertainty_percent"`
+	FastLong                    *weightEstimate                 `json:"fast_long,omitempty"`
+	OfficialLongMultiplier      float64                         `json:"official_long_multiplier"`
+	LongMultiplier              float64                         `json:"long_multiplier"`
+	LongUncertaintyPercent      float64                         `json:"long_uncertainty_percent"`
 }
 
 func validateCustomModelPrice(p customModelPrice) error {
+	if rate := p.UltrafastMultiplier; rate != 0 && (!isFinitePositive(rate) || rate < .1 || rate > 100) {
+		return fmt.Errorf("ultrafast_multiplier must be between 0.1 and 100 or zero for automatic pricing")
+	}
 	for _, rate := range []float64{p.Input, p.CacheRead, p.Output, p.CacheWrite} {
 		if math.IsNaN(rate) || math.IsInf(rate, 0) || rate < 0 || rate > 1_000_000 {
 			return fmt.Errorf("custom prices must be finite and between 0 and 1000000")
@@ -319,6 +329,7 @@ func (c config) learnedLongMultiplier() (weightEstimate, bool) {
 
 func (c config) priceRow(p price) modelPriceRow {
 	mode := normalizePricingMode(c.PricingMode)
+	now := time.Now().Unix()
 	official := priceForPricingMode(p, mode)
 	if mode == pricingModeCustom {
 		official = p
@@ -336,11 +347,27 @@ func (c config) priceRow(p price) modelPriceRow {
 		DifferencePercent:      (adjustment.Factor - 1) * 100,
 		UncertaintyPercent:     math.Max(math.Abs(adjustment.Factor-adjustment.Low), math.Abs(adjustment.High-adjustment.Factor)) / math.Max(adjustment.Factor, 1e-12) * 100,
 		OfficialFastMultiplier: c.officialFastMultiplier(p), FastMultiplier: c.effectiveFastMultiplier(p),
-		OfficialLongMultiplier: 1, LongMultiplier: c.effectiveLongMultiplier()}
+		OfficialUltrafastMultiplier: p.paidUltrafastMultiplier(mode, now),
+		IncludedUltrafastMultiplier: p.includedUltrafastMultiplier(),
+		UltrafastMultiplier:         c.effectiveUltrafastMultiplier(p, now),
+		OfficialLongMultiplier:      1, LongMultiplier: c.effectiveLongMultiplier()}
 	anchor := c.anchorModel()
 	row.AnchorAdjustment = c.adjustmentForComponent(anchor, "input")
 	row.FastSource, row.LongSource = "official", "official"
+	if row.OfficialUltrafastMultiplier > 0 {
+		row.UltrafastSource = "official"
+	}
+	if mode == pricingModeCustom && c.CustomPrices[row.Model].UltrafastMultiplier > 0 {
+		row.UltrafastSource = "custom"
+	}
 	if mode != pricingModeCustom && c.LearnedFit != nil && c.LearnedFit.Available {
+		if estimate := c.LearnedFit.Ultrafast[row.Model]; appliedWeight(estimate) {
+			row.UltrafastSource = estimate.Source
+			if row.UltrafastSource == "" {
+				row.UltrafastSource = "independent"
+			}
+			row.UltrafastUncertaintyPercent = math.Max(math.Abs(estimate.Value-estimate.Low), math.Abs(estimate.High-estimate.Value)) / estimate.Value * 100
+		}
 		if appliedWeight(c.LearnedFit.Fast) {
 			estimate := c.LearnedFit.Fast
 			row.FastSource = estimate.Source

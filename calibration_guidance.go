@@ -90,6 +90,9 @@ func guidanceFromFit(fit weightFit) []calibrationGuidance {
 			continue
 		}
 		estimate, action := fit.Fast, "fast_contrast"
+		if d.Name == ultrafastParameter(d.Model) {
+			estimate, action = fit.Ultrafast[d.Model], "ultrafast_contrast"
+		}
 		if d.Name == "long" {
 			estimate, action = fit.LongContext, "long_contrast"
 		}

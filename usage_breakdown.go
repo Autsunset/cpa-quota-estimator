@@ -7,6 +7,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"time"
 )
 
 type usageBreakdownRow struct {
@@ -54,18 +55,24 @@ func officialCreditsForUsage(model, tier string, input, cached, written, output 
 }
 
 func (base price) officialCreditsForUsage(tier string, input, cached, written, output int64) (float64, bool) {
+	return base.officialCreditsForUsageAt(tier, input, cached, written, output, time.Now().Unix())
+}
+
+func (base price) officialCreditsForUsageAt(tier string, input, cached, written, output, requestedAt int64) (float64, bool) {
 	tier = strings.ToLower(strings.TrimSpace(tier))
 	p, ok := base.codexCreditPrice()
 	if !ok {
 		return 0, false
 	}
 	multiplier := 1.0
-	if isFastTier(tier) {
+	if isUltrafastTier(tier) {
+		multiplier = base.paidUltrafastMultiplier(pricingModeCredits, requestedAt)
+	} else if isFastTier(tier) {
 		multiplier = base.codexFastMultiplier()
-		if multiplier <= 0 {
-			return 0, false
-		}
 	} else if tier != "" && tier != "auto" && tier != "default" && tier != "standard" {
+		return 0, false
+	}
+	if multiplier <= 0 {
 		return 0, false
 	}
 	uncached := input - cached - written
@@ -125,9 +132,9 @@ func (s *store) usageBreakdown(ctx context.Context, account string, startAt, end
 	rows, err := s.db.QueryContext(ctx, `SELECT cycle_id,model,service_tier,COUNT(*),COALESCE(SUM(failed),0),
 		COALESCE(SUM(input_tokens),0),COALESCE(SUM(cache_read_tokens),0),COALESCE(SUM(cache_write_tokens),0),
 		COALESCE(SUM(output_tokens),0),COALESCE(SUM(total_tokens),0),COALESCE(SUM(cost_usd),0),
-		SUM(learned_quota_pct),COUNT(learned_quota_pct)
+		SUM(learned_quota_pct),COUNT(learned_quota_pct),MIN(requested_at)
 		FROM usage_events WHERE account=? AND quota_scope=? AND requested_at>=? AND requested_at<?
-		GROUP BY cycle_id,model,service_tier`, account, mainQuotaScope, startAt, endAt)
+		GROUP BY cycle_id,model,service_tier,requested_at>=?`, account, mainQuotaScope, startAt, endAt, ultrafastPromoEnd)
 	if err != nil {
 		return result, err
 	}
@@ -136,15 +143,26 @@ func (s *store) usageBreakdown(ctx context.Context, account string, startAt, end
 		var row usageBreakdownRow
 		var cycleID int64
 		var learned sql.NullFloat64
-		var attributed int64
+		var attributed, requestedAt int64
 		if err = rows.Scan(&cycleID, &row.Model, &row.ServiceTier, &row.Requests, &row.Failed,
 			&row.InputTokens, &row.CacheReadTokens, &row.CacheWriteTokens,
-			&row.OutputTokens, &row.TotalTokens, &row.CurrentValue, &learned, &attributed); err != nil {
+			&row.OutputTokens, &row.TotalTokens, &row.CurrentValue, &learned, &attributed, &requestedAt); err != nil {
 			rows.Close()
 			return result, err
 		}
 		row.Model = normalizeModel(row.Model)
 		row.ServiceTier = strings.ToLower(strings.TrimSpace(row.ServiceTier))
+		if isUltrafastTier(row.ServiceTier) {
+			row.ServiceTier = "ultrafast"
+		}
+		catalogPrice := cfg.PriceCatalog[row.Model]
+		catalogPrice.Model = row.Model
+		if credits, ok := catalogPrice.officialCreditsForUsageAt(row.ServiceTier, row.InputTokens, row.CacheReadTokens, row.CacheWriteTokens, row.OutputTokens, requestedAt); ok {
+			row.OfficialCredits = &credits
+			result.OfficialCredits += credits
+		} else {
+			result.UnpricedRequests += row.Requests
+		}
 		if learned.Valid {
 			v := learned.Float64
 			row.LearnedQuotaPct = &v
@@ -164,6 +182,9 @@ func (s *store) usageBreakdown(ctx context.Context, account string, startAt, end
 			existing.OutputTokens += row.OutputTokens
 			existing.TotalTokens += row.TotalTokens
 			existing.CurrentValue += row.CurrentValue
+			if existing.OfficialCredits != nil && row.OfficialCredits != nil {
+				*existing.OfficialCredits += *row.OfficialCredits
+			}
 			if row.EstimatedQuotaPct != nil {
 				if existing.EstimatedQuotaPct == nil {
 					v := *row.EstimatedQuotaPct
@@ -193,14 +214,6 @@ func (s *store) usageBreakdown(ctx context.Context, account string, startAt, end
 		return result, err
 	}
 	for _, row := range byKey {
-		p := cfg.PriceCatalog[row.Model]
-		p.Model = row.Model
-		if credits, ok := p.officialCreditsForUsage(row.ServiceTier, row.InputTokens, row.CacheReadTokens, row.CacheWriteTokens, row.OutputTokens); ok {
-			row.OfficialCredits = &credits
-			result.OfficialCredits += credits
-		} else {
-			result.UnpricedRequests += row.Requests
-		}
 		result.Requests += row.Requests
 		result.Failed += row.Failed
 		result.TotalTokens += row.TotalTokens

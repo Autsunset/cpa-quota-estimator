@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	segmentBackfillKey = "quota_segments_v3"
+	segmentBackfillKey = "quota_segments_v4"
 	segmentGapSeconds  = int64(2 * time.Hour / time.Second)
 	segmentResetSlack  = int64(120)
 )
@@ -50,11 +50,12 @@ func (e segmentEvent) pointTime() int64 {
 }
 
 type segmentFeature struct {
-	Model  string `json:"model"`
-	Type   string `json:"type"`
-	Fast   bool   `json:"fast,omitempty"`
-	Long   bool   `json:"long,omitempty"`
-	Tokens int64  `json:"tokens"`
+	Model     string `json:"model"`
+	Type      string `json:"type"`
+	Fast      bool   `json:"fast,omitempty"`
+	Ultrafast bool   `json:"ultrafast,omitempty"`
+	Long      bool   `json:"long,omitempty"`
+	Tokens    int64  `json:"tokens"`
 }
 
 type quotaSegment struct {
@@ -647,6 +648,7 @@ func buildQuotaSegments(key segmentKey, events []segmentEvent, lag int, known ma
 						}
 					}
 					fast := isFastTier(request.ServiceTier)
+					ultrafast := isUltrafastTier(request.ServiceTier)
 					long := request.InputTokens > longThreshold
 					uncached := request.InputTokens - request.CacheRead - request.CacheWrite
 					if uncached < 0 {
@@ -659,10 +661,10 @@ func buildQuotaSegments(key segmentKey, events []segmentEvent, lag int, known ma
 						if item.tokens <= 0 {
 							continue
 						}
-						key := fmt.Sprintf("%s|%s|%t|%t", model, item.typ, fast, long)
+						key := fmt.Sprintf("%s|%s|%t|%t|%t", model, item.typ, fast, ultrafast, long)
 						feature := features[key]
 						if feature == nil {
-							feature = &segmentFeature{Model: model, Type: item.typ, Fast: fast, Long: long}
+							feature = &segmentFeature{Model: model, Type: item.typ, Fast: fast, Ultrafast: ultrafast, Long: long}
 							features[key] = feature
 						}
 						feature.Tokens += item.tokens
@@ -679,6 +681,9 @@ func buildQuotaSegments(key segmentKey, events []segmentEvent, lag int, known ma
 					}
 					if a.Type != b.Type {
 						return a.Type < b.Type
+					}
+					if a.Ultrafast != b.Ultrafast {
+						return !a.Ultrafast
 					}
 					if a.Fast != b.Fast {
 						return !a.Fast
