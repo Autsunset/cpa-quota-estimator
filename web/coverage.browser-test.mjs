@@ -258,13 +258,20 @@ try {
     });
   })()`);
   assert.deepEqual(latestModelPrices, ['200 credits', '200 credits', '50 credits', '暂无报价']);
+  assert(await evaluate(`['gpt-6-astra','gpt-6.1-sol','gpt-6.2-astra','gpt-6.2-sol','gpt-6.3-astra'].every(model => {
+    const row = [...$('#pricePreviewRows').children].find(item => item.firstElementChild.textContent.startsWith(model));
+    const cell = row.querySelector('[data-modifier=fast]');
+    const included = ['gpt-6-astra','gpt-6.1-sol'].includes(model) ? '2.50' : '2.00';
+    return cell.firstChild.textContent === included+'×' && cell.children[0].textContent === '±11.3% · 独立标定'
+      && cell.children[1].textContent === '套餐 '+included+'× · 付费 Credits 2.00×';
+  })`), 'Fast separates calibrated uncertainty from included and paid rates');
   const ultrafast = await evaluate(`[...$('#pricePreviewRows').children].slice(0,3).map(row=>row.querySelector('[data-modifier=ultrafast]').textContent)`);
   assert.equal(ultrafast[0], '—');
-  assert(ultrafast.slice(1).every(text => text.includes('套餐 6.00×') && text.includes('官方')), 'Ultrafast separates paid and included rates');
+  assert(ultrafast.slice(1).every(text => text.includes('套餐 6.00×') && text.includes('付费 Credits')), 'Ultrafast separates paid and included rates');
   assert(await evaluate(`['gpt-6-astra','gpt-6.1-sol'].every(model => {
     const row = [...$('#pricePreviewRows').children].find(item => item.firstElementChild.textContent.startsWith(model));
     const text = row.querySelector('[data-modifier=ultrafast]').textContent;
-    return text.includes('官方 6.00×') && text.includes('套餐 8.00×');
+    return text.includes('付费 Credits 6.00×') && text.includes('套餐 8.00×');
   })`), 'previous Astra and Sol have their own Ultrafast rates');
   assert(await evaluate("$('#account').getBoundingClientRect().width<=185 && $('#refresh').getBoundingClientRect().height===$('#wbSearchTrigger').getBoundingClientRect().height"),'toolbar control sizes');
   await evaluate("$('#refresh').click();true");
