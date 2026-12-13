@@ -71,6 +71,7 @@ func TestCoverageBrowser(t *testing.T) {
 		{Model: "gpt-6.1-sol", Input: weightEstimate{Value: .5, PriorLocked: true},
 			Cache: weightEstimate{Value: .04, Low: .035, High: .045, Identified: true}, Output: weightEstimate{Value: 2.5, PriorLocked: true}},
 	}}
+	a.cfg.LearnedFit.Fast = weightEstimate{Value: 2.5, Low: 2.2175, High: 2.7825, Identified: true}
 	var failWrite, delayRead, failRefresh atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/test/fail-write" {

@@ -338,9 +338,10 @@ const messages = {
     pricingOfficialMultiplier: '{source} {value}×',
     pricingSourceOfficial: '官方',
     pricingSourceEstimate: 'API 折算',
-    creditsVsAPI: 'Credits 基础价约为 API 美元价的 25 倍。Ultrafast 按模型单独标定，付费倍率与套餐用量倍率可能不同。',
+    creditsVsAPI: 'Credits 基础价约为 API 美元价的 25 倍。Fast 和 Ultrafast 的套餐扣量与付费 Credits 倍率可能不同。',
     pricingFastLongComparison: 'Fast、Ultrafast 与长上下文分别显示计算倍率及公开倍率。',
     pricingIncludedMultiplier: '套餐 {value}×',
+    pricingPaidCredits: '付费 Credits',
     pricingAutomatic: '自动',
     pricingRestorePending: '已恢复官方价格；点击保存后生效。',
     pricingTaskStatus: '{status} · {percent}% · 请求 {events}/{total} · 样本 {samples}/{sampleTotal}',
@@ -707,9 +708,10 @@ const messages = {
     pricingOfficialMultiplier: '{source} {value}×',
     pricingSourceOfficial: 'Official',
     pricingSourceEstimate: 'API-derived',
-    creditsVsAPI: 'Credit base rates are about 25× API USD rates. Ultrafast is calibrated per model; paid and included usage can have different multipliers.',
+    creditsVsAPI: 'Credit base rates are about 25× API USD rates. Fast and Ultrafast multipliers can differ for included usage and paid credits.',
     pricingFastLongComparison: 'Fast, Ultrafast and long context show calculated and published multipliers separately.',
     pricingIncludedMultiplier: 'Included {value}×',
+    pricingPaidCredits: 'Paid credits',
     pricingAutomatic: 'Auto',
     pricingRestorePending: 'Official prices restored locally; save to apply.',
     pricingTaskStatus: '{status} · {percent}% · requests {events}/{total} · samples {samples}/{sampleTotal}',
@@ -3143,21 +3145,25 @@ function renderPricePreview(data) {
     for (const modifier of ['fast','ultrafast','long']) {
       const computed = item[modifier+'_multiplier'];
       const official = item['official_'+modifier+'_multiplier'];
+      const included = item['included_'+modifier+'_multiplier'];
       const uncertainty = item[modifier+'_uncertainty_percent'];
       const source = item[modifier+'_source'];
       const cell = document.createElement('td');
       cell.dataset.modifier = modifier;
       cell.textContent = computed > 0 ? Number(computed).toFixed(2)+'×' : '—';
+      const references = [];
+      if (included > 0) references.push(tr('pricingIncludedMultiplier',{value:Number(included).toFixed(2)}));
+      const label = item.official_listed === false ? tr('pricingSourceEstimate')
+        : modifier !== 'long' ? (activePricingMode() === 'credits' ? tr('pricingPaidCredits') : 'API')
+        : tr('pricingSourceOfficial');
+      if (official > 0) references.push(tr('pricingOfficialMultiplier',{source:label,value:Number(official).toFixed(2)}));
       const details = [];
-      if (official > 0) details.push(tr('pricingOfficialMultiplier',{source:tr(item.official_listed === false ? 'pricingSourceEstimate' : 'pricingSourceOfficial'),value:Number(official).toFixed(2)}));
-      if (modifier === 'ultrafast' && item.included_ultrafast_multiplier > 0) {
-        details.push(tr('pricingIncludedMultiplier',{value:Number(item.included_ultrafast_multiplier).toFixed(2)}));
-      }
       if (uncertainty > 0) details.push('±'+Number(uncertainty).toFixed(1)+'%');
       if (source && activePricingMode() !== 'custom') details.push(tr(source==='provisional'?'pricingComponentProvisional':source==='independent'?'pricingComponentCalibrated':'pricingModifierOfficial'));
-      if (details.length) {
+      for (const line of [details, references]) {
+        if (!line.length) continue;
         const small = document.createElement('small');
-        small.textContent = details.join(' · ');
+        small.textContent = line.join(' · ');
         cell.append(small);
       }
       row.append(cell);
