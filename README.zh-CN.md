@@ -205,7 +205,10 @@ plugin registered plugin_id=cpa-quota-estimator plugin_name=CPA Quota Estimator
 
 GPT-6.2 Astra 的 Standard API 单价为每百万 Token 输入 $8、缓存读取 $0.40、30 分钟缓存写入 $10、输出 $40；Standard Codex 单价为输入 200、缓存读取 10、输出 1,000 Credits。GPT-6.2 Sol 对应的 API 单价为 $2 / $0.10 / $2.50 / $10，Codex 单价为 50 / 2.5 / 250 Credits。两个来源暂未查到 `gpt-6-chat-thinking` 的公开报价，插件会采集请求并标记暂无报价，也支持在自定义计价中填写已知单价。任一公开价目表都不能单独确定账号套餐内含额度。
 
-`0.24.0` 识别推理强度为 `xhigh` 的 `gpt-6.3-astra`，也兼容 `gpt-6.3-astra(xhigh)`。其 Standard 单价与 GPT-6.2 Astra 相同。推理强度不决定速度档位，也不额外加价。GPT-6.3 Astra 的 Fast（`fast` 或 `priority`）默认 2 倍，暂未内置该模型的 Ultrafast 报价。
+`0.24.1` 的价格表区分 Fast 套餐扣量与付费 Credits 倍率。
+插件识别推理强度为 `xhigh` 的 `gpt-6.3-astra`，也兼容 `gpt-6.3-astra(xhigh)`。
+其 Standard 单价与 GPT-6.2 Astra 相同。推理强度不决定速度档位，也不额外加价。
+GPT-6.3 Astra 的 Fast（`fast` 或 `priority`）默认 2 倍，暂未内置该模型的 Ultrafast 报价。
 
 ### 升级与生命周期恢复
 
@@ -243,7 +246,17 @@ Token 图表使用输入 Token 与输出 Token 之和。缓存 Token 通常已�
 
 当前价格按每百万 Token 计算，`api`／`custom` 单位为美元，`credits` 单位为 Codex Credits。`ReasoningTokens` 已包含在输出 Token 中，不重复计量。有支持的独立项可调整自己的相对单价，综合估计与先验分别标识；所有计算价共用同一个输入锚换算。
 
-Fast／长上下文已独立标定或有明确标识的暂估时，可替代额度等价估值的默认倍率。组合估计仅用于 Fast＋长上下文同时成立的用量，不证明两个单项的倍率。[官方价目表](https://learn.chatgpt.com/docs/pricing) 中，GPT-6.2 Astra 和 Sol 的 Fast 在购买 Credits 和套餐内额度两种口径下均为 **2 倍**；GPT-6.1 Sol 和 GPT-6 Astra 则分别为 **2 倍**和 **2.5 倍**，API 参考计算使用自己的公开层级价。默认每小时更新模型参数，按时间顺序的回测最多每天一次，也可手动标定触发。被动建议提示有帮助的同周期模型对照或 Token 构成变化，不会自动发送付费探针。
+**Fast** 在[官方价目表](https://learn.chatgpt.com/docs/pricing)中有两种口径。
+GPT-6 Astra 和 GPT-6.1 Sol 为**套餐 2.5 倍、付费 Credits 2 倍**；
+GPT-6.2 Astra、GPT-6.2 Sol 和 GPT-6.3 Astra **两者均为 2 倍**。
+额度学习器按模型使用同步的套餐倍率。`/prices` 中，`included_fast_multiplier` 是套餐倍率，
+`official_fast_multiplier` 是付费 Credits 或 API 参考倍率，`fast_multiplier` 是实际应用的估值倍率。
+不确定性只描述估值，不适用于官方倍率。
+
+没有独立标定或暂估结果时，估值采用付费倍率。
+组合估计仅用于 Fast＋长上下文同时成立的用量，不证明两个单项的倍率。
+默认每小时更新模型参数，按时间顺序的回测最多每天一次，也可手动标定触发。
+被动建议提示有帮助的同周期模型对照或 Token 构成变化，不会自动发送付费探针。
 
 **Ultrafast** 是独立的 `service_tier`。GPT-6.2 Astra 和 Sol 的套餐用量初始倍率为 **6 倍**；[付费 API](https://developers.openai.com/api/docs/guides/ultrafast-mode) 和 [Credits](https://learn.chatgpt.com/docs/pricing) 在太平洋时间 2027 年 2 月 28 日结束前默认为 **3 倍**，之后为 **6 倍**。GPT-6 Astra 和 GPT-6.1 Sol 不参与此优惠，**付费 6 倍、套餐 8 倍**。重计价以请求时间为准，不按重算当天的倍率回填。其他模型分别使用各自的公开倍率，缺少报价时不会按 Standard 或 Fast 计价。
 
@@ -311,7 +324,7 @@ Fast／长上下文已独立标定或有明确标识的暂估时，可替代额�
 ```bash
 make test
 make build
-make package VERSION=0.24.0
+make package VERSION=0.24.1
 ```
 
 `make package` 会在 `dist/` 下生成兼容插件商店的压缩包和 `checksums.txt`。带版本标签的发布会通过 GitHub Actions 构建 Linux amd64/arm64、macOS amd64/arm64 和 Windows amd64 版本。
