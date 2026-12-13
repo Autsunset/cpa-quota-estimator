@@ -162,7 +162,7 @@ func TestUltrafastCatalogPreservesIndependentRates(t *testing.T) {
 		t.Fatal(err)
 	}
 	catalog, found, err := store.getPrice(ctx, model)
-	if err != nil || !found || catalog.Ultrafast != 4 || catalog.Codex.Fast != 1.5 || catalog.Codex.Ultrafast != 3.5 || catalog.Codex.UltrafastIncluded != 7 {
+	if err != nil || !found || catalog.Ultrafast != 4 || catalog.Codex.Fast != 1.5 || catalog.Codex.FastIncluded != 2 || catalog.Codex.Ultrafast != 3.5 || catalog.Codex.UltrafastIncluded != 7 {
 		t.Fatalf("partial sync lost cached rates: %+v %v", catalog, err)
 	}
 	previous, err := store.pendingPriceCatalogRevision(ctx)
@@ -175,6 +175,20 @@ func TestUltrafastCatalogPreservesIndependentRates(t *testing.T) {
 	}
 	if revision, err := store.pendingPriceCatalogRevision(ctx); err != nil || revision != previous+1 {
 		t.Fatalf("quota-only change did not trigger refit: %d %v", revision, err)
+	}
+	card, err = decodeCodexCredits("## Speed multipliers\nFast\n| GPT-7 Sol | 3x | — |\n## Token rates\n| GPT-7 Sol | 50 | 2.5 | 250 |\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = store.writePriceCatalog(ctx, nil, card, false, true); err != nil {
+		t.Fatal(err)
+	}
+	if revision, err := store.pendingPriceCatalogRevision(ctx); err != nil || revision != previous+2 {
+		t.Fatalf("Fast quota change did not trigger refit: %d %v", revision, err)
+	}
+	catalog, found, err = store.getPrice(ctx, model)
+	if err != nil || !found || catalog.Codex.Fast != 1.5 || catalog.Codex.FastIncluded != 3 {
+		t.Fatalf("Fast quota update lost independent paid rate: %+v %v", catalog, err)
 	}
 }
 

@@ -19,7 +19,8 @@ const codexPricingURL = "https://learn.chatgpt.com/docs/pricing"
 const priceSyncCooldown = time.Hour
 
 type codexCreditRates struct {
-	Input, Cached, Output, Fast  float64
+	Input, Cached, Output        float64
+	Fast, FastIncluded           float64
 	Ultrafast, UltrafastIncluded float64
 }
 
@@ -31,19 +32,6 @@ func (p price) codexCreditPrice() (price, bool) {
 		Model: p.Model, Source: codexPricingURL, Input: p.Codex.Input, CacheRead: p.Codex.Cached, Output: p.Codex.Output,
 		LongInput: p.Codex.Input, LongRead: p.Codex.Cached, LongOutput: p.Codex.Output,
 	}, true
-}
-
-func (p price) codexFastMultiplier() float64 {
-	if p.Codex.Fast > 0 {
-		return p.Codex.Fast
-	}
-	switch p.Model {
-	case "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra",
-		"gpt-6-sol", "gpt-6-luna", "gpt-5.6", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5", "gpt-5.4":
-		return 2
-	default:
-		return 0
-	}
 }
 
 func validPriceRates(rates ...float64) bool {
@@ -166,7 +154,7 @@ func decodeSpeedMultipliers(section string, ultrafast bool, rates map[string]cod
 		paidText, _, _ := strings.Cut(creditText(fields[2]), "/")
 		paid, paidOK := creditNumber(strings.TrimRight(paidText, "\\* \t"))
 		included, includedOK := creditNumber(fields[1])
-		if !paidOK && (!ultrafast || !includedOK) {
+		if !paidOK && !includedOK {
 			return
 		}
 		for _, label := range strings.Split(creditBreak.ReplaceAllString(fields[0], "\n"), "\n") {
@@ -179,8 +167,13 @@ func decodeSpeedMultipliers(section string, ultrafast bool, rates map[string]cod
 						if includedOK && included > 0 {
 							rate.UltrafastIncluded = included
 						}
-					} else if paid > 0 {
-						rate.Fast = paid
+					} else {
+						if paidOK && paid > 0 {
+							rate.Fast = paid
+						}
+						if includedOK && included > 0 {
+							rate.FastIncluded = included
+						}
 					}
 					rates[model] = rate
 				}
