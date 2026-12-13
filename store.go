@@ -163,6 +163,7 @@ CREATE TABLE IF NOT EXISTS codex_credit_prices (
  cached REAL NOT NULL,
  output REAL NOT NULL,
  fast REAL NOT NULL,
+ fast_included REAL NOT NULL DEFAULT 0,
  ultrafast REAL NOT NULL DEFAULT 0,
  ultrafast_included REAL NOT NULL DEFAULT 0
 );
@@ -170,7 +171,7 @@ CREATE TABLE IF NOT EXISTS codex_credit_prices (
 	if err != nil {
 		return err
 	}
-	for _, column := range [][2]string{{"model_prices", "ultrafast"}, {"codex_credit_prices", "ultrafast"}, {"codex_credit_prices", "ultrafast_included"}} {
+	for _, column := range [][2]string{{"model_prices", "ultrafast"}, {"codex_credit_prices", "fast_included"}, {"codex_credit_prices", "ultrafast"}, {"codex_credit_prices", "ultrafast_included"}} {
 		if err = ensureColumn(s.db, column[0], column[1], "REAL NOT NULL DEFAULT 0"); err != nil {
 			return err
 		}
@@ -470,16 +471,18 @@ WHERE (NOT ? OR (model_prices.input=0 AND model_prices.output=0)) AND
 		if _, err = tx.ExecContext(ctx, `INSERT INTO model_prices(model) VALUES(?) ON CONFLICT(model) DO NOTHING`, model); err != nil {
 			return err
 		}
-		result, err := tx.ExecContext(ctx, `INSERT INTO codex_credit_prices(model,input,cached,output,fast,ultrafast,ultrafast_included) VALUES(?,?,?,?,?,?,?)
+		result, err := tx.ExecContext(ctx, `INSERT INTO codex_credit_prices(model,input,cached,output,fast,fast_included,ultrafast,ultrafast_included) VALUES(?,?,?,?,?,?,?,?)
 ON CONFLICT(model) DO UPDATE SET input=excluded.input,cached=excluded.cached,output=excluded.output,
  fast=COALESCE(NULLIF(excluded.fast,0),codex_credit_prices.fast),
+ fast_included=COALESCE(NULLIF(excluded.fast_included,0),codex_credit_prices.fast_included),
  ultrafast=COALESCE(NULLIF(excluded.ultrafast,0),codex_credit_prices.ultrafast),
  ultrafast_included=COALESCE(NULLIF(excluded.ultrafast_included,0),codex_credit_prices.ultrafast_included)
 WHERE (codex_credit_prices.input,codex_credit_prices.cached,codex_credit_prices.output) IS NOT (excluded.input,excluded.cached,excluded.output)
  OR (excluded.fast>0 AND codex_credit_prices.fast<>excluded.fast)
+ OR (excluded.fast_included>0 AND codex_credit_prices.fast_included<>excluded.fast_included)
  OR (excluded.ultrafast>0 AND codex_credit_prices.ultrafast<>excluded.ultrafast)
  OR (excluded.ultrafast_included>0 AND codex_credit_prices.ultrafast_included<>excluded.ultrafast_included)`,
-			model, rate.Input, rate.Cached, rate.Output, rate.Fast, rate.Ultrafast, rate.UltrafastIncluded)
+			model, rate.Input, rate.Cached, rate.Output, rate.Fast, rate.FastIncluded, rate.Ultrafast, rate.UltrafastIncluded)
 		if err != nil {
 			return err
 		}
@@ -508,14 +511,14 @@ WHERE COALESCE((SELECT CAST(value AS INTEGER) FROM metadata WHERE key='price_cat
 
 const priceCatalogSelect = `SELECT p.model,p.input,p.output,p.cache_read,p.cache_write,p.long_input,p.long_output,p.long_cache_read,p.long_cache_write,
  p.fast_input,p.fast_output,p.fast_cache_read,p.fast_cache_write,p.source,p.updated_at,
- p.ultrafast,COALESCE(c.input,0),COALESCE(c.cached,0),COALESCE(c.output,0),COALESCE(c.fast,0),COALESCE(c.ultrafast,0),COALESCE(c.ultrafast_included,0)
+ p.ultrafast,COALESCE(c.input,0),COALESCE(c.cached,0),COALESCE(c.output,0),COALESCE(c.fast,0),COALESCE(c.fast_included,0),COALESCE(c.ultrafast,0),COALESCE(c.ultrafast_included,0)
 FROM model_prices p LEFT JOIN codex_credit_prices c ON c.model=p.model`
 
 func scanCatalogPrice(row interface{ Scan(...any) error }) (price, error) {
 	var p price
 	err := row.Scan(&p.Model, &p.Input, &p.Output, &p.CacheRead, &p.CacheWrite, &p.LongInput, &p.LongOutput, &p.LongRead, &p.LongWrite,
 		&p.FastInput, &p.FastOutput, &p.FastRead, &p.FastWrite, &p.Source, &p.UpdatedAt, &p.Ultrafast,
-		&p.Codex.Input, &p.Codex.Cached, &p.Codex.Output, &p.Codex.Fast, &p.Codex.Ultrafast, &p.Codex.UltrafastIncluded)
+		&p.Codex.Input, &p.Codex.Cached, &p.Codex.Output, &p.Codex.Fast, &p.Codex.FastIncluded, &p.Codex.Ultrafast, &p.Codex.UltrafastIncluded)
 	return p, err
 }
 

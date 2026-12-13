@@ -84,6 +84,35 @@ func TestCustomPricesIgnoreLearnerAndAnchor(t *testing.T) {
 	}
 }
 
+func TestFastIncludedRateIsSeparateFromPaidAndCalibratedRates(t *testing.T) {
+	cfg := defaultConfig()
+	for model, included := range map[string]float64{
+		"gpt-6-astra": 2.5, "gpt-6.1-sol": 2.5, "gpt-6.2-astra": 2, "gpt-6.2-sol": 2, "gpt-6.3-astra": 2,
+	} {
+		row := cfg.priceRow(price{Model: model})
+		if row.IncludedFastMultiplier != included || row.OfficialFastMultiplier != 2 || row.FastMultiplier != 2 {
+			t.Fatalf("%s: unexpected Fast rates: %+v", model, row)
+		}
+	}
+	const model = legacyWeightReferenceModel
+	catalog := price{Model: model, Codex: codexCreditRates{Input: 100, Cached: 10, Output: 500, Fast: 1.5, FastIncluded: 3}}
+	prices := map[string]price{model: catalog}
+	feature := segmentFeature{Model: model, Type: "input", Fast: true}
+	if rate := referenceFeatureRate(feature, pricingModeCredits, prices); rate != 300 {
+		t.Fatalf("quota reference = %g, want 300", rate)
+	}
+	fit, err := fitQuotaWeights(separateModifierSegments(30), prices, 1800001000, legacyWeightLearnerOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fit.Fast = weightEstimate{Identified: true, Value: 2, Low: 1.8, High: 2.2}
+	cfg.LearnedFit = &fit
+	row := cfg.priceRow(catalog)
+	if row.OfficialFastMultiplier != 1.5 || row.IncludedFastMultiplier != 3 || row.FastMultiplier != 2.4 || row.FastSource != "independent" {
+		t.Fatalf("Fast fit must scale the included rate, not the paid rate: %+v", row)
+	}
+}
+
 func TestFastAndLongShowLearnedAgainstOfficial(t *testing.T) {
 	p, _ := officialGPT6Price("gpt-6-astra")
 	cfg := legacyPricingConfig()

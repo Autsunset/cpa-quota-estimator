@@ -40,6 +40,7 @@ type modelPriceRow struct {
 	DifferencePercent           float64                         `json:"difference_percent"`
 	UncertaintyPercent          float64                         `json:"uncertainty_percent"`
 	OfficialFastMultiplier      float64                         `json:"official_fast_multiplier"`
+	IncludedFastMultiplier      float64                         `json:"included_fast_multiplier,omitempty"`
 	FastMultiplier              float64                         `json:"fast_multiplier"`
 	FastSource                  string                          `json:"fast_source"`
 	OfficialUltrafastMultiplier float64                         `json:"official_ultrafast_multiplier,omitempty"`
@@ -344,9 +345,11 @@ func (c config) priceRow(p price) modelPriceRow {
 	row := modelPriceRow{Model: normalizeModel(p.Model), Official: official, OfficialListed: listed,
 		Available: official.Input > 0 || official.Output > 0 || mode == pricingModeCustom && custom, CodexCreditInput: p.Codex.Input,
 		Calculated: calculated, Adjustment: adjustment, ComponentAdjustments: c.componentPriceAdjustments(p),
-		DifferencePercent:      (adjustment.Factor - 1) * 100,
-		UncertaintyPercent:     math.Max(math.Abs(adjustment.Factor-adjustment.Low), math.Abs(adjustment.High-adjustment.Factor)) / math.Max(adjustment.Factor, 1e-12) * 100,
-		OfficialFastMultiplier: c.officialFastMultiplier(p), FastMultiplier: c.effectiveFastMultiplier(p),
+		DifferencePercent:           (adjustment.Factor - 1) * 100,
+		UncertaintyPercent:          math.Max(math.Abs(adjustment.Factor-adjustment.Low), math.Abs(adjustment.High-adjustment.Factor)) / math.Max(adjustment.Factor, 1e-12) * 100,
+		OfficialFastMultiplier:      c.officialFastMultiplier(p),
+		IncludedFastMultiplier:      includedFastMultiplier(p.Model, p.Codex.FastIncluded),
+		FastMultiplier:              c.effectiveFastMultiplier(p),
 		OfficialUltrafastMultiplier: p.paidUltrafastMultiplier(mode, now),
 		IncludedUltrafastMultiplier: p.includedUltrafastMultiplier(),
 		UltrafastMultiplier:         c.effectiveUltrafastMultiplier(p, now),

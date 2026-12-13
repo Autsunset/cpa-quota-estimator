@@ -107,6 +107,7 @@ type weightFit struct {
 	Objective             float64                     `json:"objective"`
 	Models                []learnedModelWeights       `json:"models"`
 	Fast                  weightEstimate              `json:"fast"`
+	FastIncluded          map[string]float64          `json:"fast_included,omitempty"`
 	Ultrafast             map[string]weightEstimate   `json:"ultrafast,omitempty"`
 	LongContext           weightEstimate              `json:"long_context"`
 	FastLong              *weightEstimate             `json:"fast_long,omitempty"`
@@ -222,7 +223,7 @@ func referenceFeatureRateAt(feature segmentFeature, mode string, prices map[stri
 		if mode == pricingModeAPI {
 			rate *= apiFastTokenMultiplier(p, feature.Type)
 		} else {
-			rate *= quotaFastDefault(feature.Model)
+			rate *= quotaFastPrior(feature.Model, prices[normalizeModel(feature.Model)].Codex.FastIncluded)
 		}
 	}
 	return rate
@@ -376,7 +377,7 @@ func newWeightModel(segments []quotaSegment, prices map[string]price, now int64,
 		if diagnostic.Unlocked || (diagnostic.ConditionalFisher > 1e-10 && diagnostic.WithinCycleShareSD > 1e-10) {
 			mean := 0.0
 			if diagnostic.Name == "fast" || diagnostic.Name == "fast_long" {
-				mean = math.Log(2.5)
+				mean = math.Log(fastFitBaseline)
 			}
 			sigma := .5
 			if diagnostic.Name == "fast_long" {
@@ -443,11 +444,9 @@ func (m weightModel) predict(segment quotaSegment, x []float64) (float64, []floa
 		if hasUltrafast {
 			term *= math.Exp(x[ultrafastIndex])
 		} else if combined {
-			term *= math.Exp(x[combinedIndex] - math.Log(2.5))
+			term *= math.Exp(x[combinedIndex] - math.Log(fastFitBaseline))
 		} else if feature.Fast && hasFast {
-			// The published credit reference already applies 2.5x Fast. The
-			// learned Fast parameter replaces that multiplier.
-			term *= math.Exp(x[fastIndex] - math.Log(2.5))
+			term *= math.Exp(x[fastIndex] - math.Log(fastFitBaseline))
 		}
 		longIndex, hasLong := m.index["long"]
 		if !combined && feature.Long && hasLong {
@@ -844,6 +843,12 @@ func fitQuotaWeights(all []quotaSegment, prices map[string]price, now int64, opt
 	fit.MeanAbsError = absoluteError / float64(len(segments))
 	fit.Models = deriveModelWeights(factorModel, x, factorCov)
 	fit.Fast = deriveFactorEstimate(factorModel, x, factorCov, []string{"fast"}, 1)
+	fit.FastIncluded = make(map[string]float64)
+	for model, catalog := range prices {
+		if included := catalog.Codex.FastIncluded; included > 0 {
+			fit.FastIncluded[model] = included
+		}
+	}
 	fit.Ultrafast = make(map[string]weightEstimate)
 	for _, row := range fit.Models {
 		prior := ultrafastReferencePrice(row.Model, prices).includedUltrafastMultiplier()
@@ -916,7 +921,7 @@ func deriveFactorEstimate(m weightModel, x []float64, covariance [][]float64, na
 	}
 	if !present {
 		if len(names) == 1 && names[0] == "fast" {
-			return priorWeightEstimate(2.5, .5)
+			return priorWeightEstimate(fastFitBaseline, .5)
 		}
 		return priorWeightEstimate(base, .5)
 	}
