@@ -205,7 +205,12 @@ The plugin checks models.dev for [OpenAI API prices](https://developers.openai.c
 
 GPT-6.2 Astra costs $8 input, $0.40 cached input, $10 for 30-minute cache writes, and $40 output per million tokens at Standard API speed. Its Codex rates are 200 input, 10 cached input, and 1,000 output Credits. GPT-6.2 Sol uses $2 / $0.10 / $2.50 / $10 in API mode and 50 / 2.5 / 250 Credits. `gpt-6-chat-thinking` has no verified public rate in either source. Its requests are recorded and the price table shows it as unpriced until a rate is available; you can enter a known rate in Custom pricing. Neither published card alone determines an account’s included subscription quota.
 
-Version `0.24.0` recognizes `gpt-6.3-astra` with `xhigh` reasoning effort, including `gpt-6.3-astra(xhigh)`. It uses the same Standard rates as GPT-6.2 Astra. Effort does not select a speed tier or add a surcharge. Fast (`fast` or `priority`) defaults to 2× for GPT-6.3 Astra. There is no built-in Ultrafast price for this model.
+Version `0.24.1` distinguishes included Fast usage from paid credits in the
+price table. The plugin recognizes `gpt-6.3-astra` with `xhigh` reasoning
+effort, including `gpt-6.3-astra(xhigh)`. It uses the same Standard rates as
+GPT-6.2 Astra. Effort does not select a speed tier or add a surcharge. Fast
+(`fast` or `priority`) defaults to 2× for GPT-6.3 Astra. There is no built-in
+Ultrafast price for this model.
 
 ### Upgrading and lifecycle recovery
 
@@ -243,7 +248,20 @@ pricing value = uncached input × input rate
 
 The active rate is per one million tokens, denominated in USD (`api`/`custom`) or Codex Credits (`credits`). `ReasoningTokens` are already included in output tokens and are not charged twice. Supported independent components may change their own relative rates; pooled estimates and priors are labeled separately. All calculated components share the selected input-anchor unit conversion.
 
-An independently calibrated or explicitly provisional Fast/long-context estimate may replace its default quota-equivalent multiplier. A combined Fast + long-context estimate applies only to the combined mode and does not establish either standalone rate. The [official rate card](https://learn.chatgpt.com/docs/pricing) lists Fast at **2× for GPT-6.2 Astra and Sol** for both purchased credits and included usage. It distinguishes **2× purchased credits** from **2.5× included usage** for GPT-6.1 Sol and GPT-6 Astra; API reference calculations use their own published tiers. Model factors refit hourly by default, with chronological backtests at most daily or on explicit calibration. Passive guidance recommends useful same-cycle model or token-composition contrasts; it never generates paid probe requests.
+**Fast** has two [published rates](https://learn.chatgpt.com/docs/pricing).
+GPT-6 Astra and GPT-6.1 Sol use **2.5× included usage** and **2× paid credits**.
+GPT-6.2 Astra, GPT-6.2 Sol and GPT-6.3 Astra use **2× for both**. The quota
+learner uses the synced included rate for each model. In `/prices`,
+`included_fast_multiplier` is the plan rate, `official_fast_multiplier` is the
+paid Credits or API reference, and `fast_multiplier` is the applied estimate.
+Uncertainty refers to the estimate, not the published rates.
+
+Without a calibrated or provisional estimate, valuation uses the paid rate.
+A combined Fast + long-context estimate applies only to the combined mode and
+does not establish either standalone rate. Model factors refit hourly by
+default, with chronological backtests at most daily or on explicit calibration.
+Passive guidance recommends useful same-cycle model or token-composition
+contrasts; it never generates paid probe requests.
 
 **Ultrafast** is a separate `service_tier`. For GPT-6.2 Astra and Sol, included usage starts at **6×**. [Paid API](https://developers.openai.com/api/docs/guides/ultrafast-mode) and [Credits](https://learn.chatgpt.com/docs/pricing) default to **3×** through February 28, 2027 Pacific time, then **6×**. GPT-6 Astra and GPT-6.1 Sol use **6× paid** and **8× included** without this promotion. Repricing uses the request time, not the time of the recalculation. Other models use their own published rates. A missing price is not treated as Standard or Fast.
 
@@ -311,7 +329,7 @@ Requires Go 1.24.1+, GCC, and CGO:
 ```bash
 make test
 make build
-make package VERSION=0.24.0
+make package VERSION=0.24.1
 ```
 
 `make package` produces a marketplace-compatible zip and `checksums.txt` under `dist/`. Tagged releases are built for Linux amd64/arm64, macOS amd64/arm64, and Windows amd64 by GitHub Actions.
