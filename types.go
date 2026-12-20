@@ -13,7 +13,7 @@ const (
 	pluginName = "CPA Quota Estimator"
 )
 
-var pluginVersion = "0.24.1"
+var pluginVersion = "0.25.0"
 
 type envelope struct {
 	OK     bool            `json:"ok"`
@@ -247,6 +247,7 @@ type scopedQuotaPoint struct {
 }
 
 type scopedQuotaSeries struct {
+	UsageMix           cycleUsageMix       `json:"usage_mix"`
 	CollectionCoverage *collectionCoverage `json:"collection_coverage,omitempty"`
 	Scope              string              `json:"scope"`
 	StartedAt          int64               `json:"started_at"`
@@ -264,24 +265,25 @@ type scopedQuotaSeries struct {
 }
 
 type quotaCycle struct {
-	ID               int64   `json:"id"`
-	StartedAt        int64   `json:"started_at"`
-	EndedAt          int64   `json:"ended_at,omitempty"`
-	ResetAt          int64   `json:"reset_at"`
-	WindowMinutes    int64   `json:"window_minutes"`
-	PlanType         string  `json:"plan_type"`
-	CloseReason      string  `json:"close_reason,omitempty"`
-	FirstSampleAt    int64   `json:"first_sample_at"`
-	LastSampleAt     int64   `json:"last_sample_at"`
-	StartPercent     float64 `json:"start_percent"`
-	EndPercent       float64 `json:"end_percent"`
-	PeakPercent      float64 `json:"peak_percent"`
-	ActualTokens     int64   `json:"actual_tokens"`
-	ActualCostUSD    float64 `json:"actual_cost_usd"`
-	Requests         int64   `json:"requests"`
-	Current          bool    `json:"current"`
-	ObservedComplete bool    `json:"observed_complete"`
-	ScheduleInferred bool    `json:"schedule_inferred,omitempty"`
+	UsageMix         cycleUsageMix `json:"usage_mix"`
+	ID               int64         `json:"id"`
+	StartedAt        int64         `json:"started_at"`
+	EndedAt          int64         `json:"ended_at,omitempty"`
+	ResetAt          int64         `json:"reset_at"`
+	WindowMinutes    int64         `json:"window_minutes"`
+	PlanType         string        `json:"plan_type"`
+	CloseReason      string        `json:"close_reason,omitempty"`
+	FirstSampleAt    int64         `json:"first_sample_at"`
+	LastSampleAt     int64         `json:"last_sample_at"`
+	StartPercent     float64       `json:"start_percent"`
+	EndPercent       float64       `json:"end_percent"`
+	PeakPercent      float64       `json:"peak_percent"`
+	ActualTokens     int64         `json:"actual_tokens"`
+	ActualCostUSD    float64       `json:"actual_cost_usd"`
+	Requests         int64         `json:"requests"`
+	Current          bool          `json:"current"`
+	ObservedComplete bool          `json:"observed_complete"`
+	ScheduleInferred bool          `json:"schedule_inferred,omitempty"`
 }
 
 type quotaWindow struct {
@@ -323,17 +325,29 @@ type estimate struct {
 	Explanation         string  `json:"explanation"`
 }
 
+type cycleUsageMix struct {
+	Input  int64 `json:"input_tokens"`
+	Output int64 `json:"output_tokens"`
+	Read   int64 `json:"cache_read_tokens"`
+	Write  int64 `json:"cache_write_tokens"`
+}
+
 type modelAllowance struct {
-	ModelMultiplier float64 `json:"model_multiplier"`
-	Model           string  `json:"model"`
-	PricingMode     string  `json:"pricing_mode"`
-	ValueUnit       string  `json:"value_unit"`
-	InputRate       float64 `json:"input_rate"`
-	OutputRate      float64 `json:"output_rate"`
-	CacheReadRate   float64 `json:"cache_read_rate"`
-	InputTokens     float64 `json:"input_tokens"`
-	OutputTokens    float64 `json:"output_tokens"`
-	CacheReadTokens float64 `json:"cache_read_tokens"`
+	MixedTokens         *float64 `json:"mixed_tokens,omitempty"`
+	FullMixedTokens     *float64 `json:"full_mixed_tokens,omitempty"`
+	ModelMultiplier     float64  `json:"model_multiplier"`
+	Model               string   `json:"model"`
+	PricingMode         string   `json:"pricing_mode"`
+	ValueUnit           string   `json:"value_unit"`
+	InputRate           float64  `json:"input_rate"`
+	OutputRate          float64  `json:"output_rate"`
+	CacheReadRate       float64  `json:"cache_read_rate"`
+	InputTokens         float64  `json:"input_tokens"`
+	OutputTokens        float64  `json:"output_tokens"`
+	CacheReadTokens     float64  `json:"cache_read_tokens"`
+	FullInputTokens     float64  `json:"full_input_tokens"`
+	FullOutputTokens    float64  `json:"full_output_tokens"`
+	FullCacheReadTokens float64  `json:"full_cache_read_tokens"`
 }
 
 type capacityPoint struct {

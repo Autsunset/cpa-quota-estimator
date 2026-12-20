@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestRemainingModelAllowancesFollowSelectedPricingMode(t *testing.T) {
+func TestModelAllowancesFollowSelectedPricingMode(t *testing.T) {
 	s, err := openStore(filepath.Join(t.TempDir(), "allowances.sqlite"))
 	if err != nil {
 		t.Fatal(err)
@@ -23,7 +23,7 @@ func TestRemainingModelAllowancesFollowSelectedPricingMode(t *testing.T) {
 	}
 	cfg := defaultConfig()
 	cfg.PricingMode = pricingModeCredits
-	rows, err := s.remainingModelAllowances(ctx, 125, cfg)
+	rows, err := s.modelAllowances(ctx, estimate{RemainingCostUSD: 125, FullWindowCostUSD: 500}, cycleUsageMix{Input: 900, Read: 800, Output: 100}, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,6 +46,30 @@ func TestRemainingModelAllowancesFollowSelectedPricingMode(t *testing.T) {
 		}
 		if row.ValueUnit != "credits" || math.Abs(row.InputTokens-check.input) > 1e-6 || math.Abs(row.OutputTokens-check.output) > 1e-6 || math.Abs(row.CacheReadTokens-check.cached) > 1e-6 {
 			t.Fatalf("%s allowance = %#v", check.model, row)
+		}
+		if row.FullInputTokens != 4*check.input || row.FullOutputTokens != 4*check.output || row.FullCacheReadTokens != 4*check.cached {
+			t.Fatalf("%s full cycle = %#v", check.model, row)
+		}
+	}
+
+	// 100 uncached inputs, 800 reads and 100 outputs cost 68 credits per million Tokens.
+	sol := byModel["gpt-5.6-sol"]
+	if sol.MixedTokens == nil || sol.FullMixedTokens == nil || *sol.MixedTokens != 125e6/68 || *sol.FullMixedTokens != 500e6/68 {
+		t.Fatalf("mixed allowance = %+v", sol)
+	}
+}
+
+func TestCycleUsageRate(t *testing.T) {
+	p := price{Input: 4, CacheRead: 1, CacheWrite: 5, Output: 20}
+	for mix, want := range map[cycleUsageMix]float64{
+		{}:                      0,
+		{Input: 100}:            4,
+		{Input: 100, Read: 100}: 1,
+		{Input: 100, Read: 101}: 0,
+		{Input: 90, Read: 60, Write: 10, Output: 10}: 3.9,
+	} {
+		if got := mix.ratePerMillion(p); got != want {
+			t.Errorf("%+v: got %v, want %v", mix, got, want)
 		}
 	}
 }

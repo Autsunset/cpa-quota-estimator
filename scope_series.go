@@ -120,6 +120,13 @@ WHERE account=? AND quota_scope=? AND `+source.EventFilter+` AND failed=0 AND `+
 		Scan(&series.UsedPercent, &series.ObservationCount); err != nil {
 		return series, err
 	}
+	mix := &series.UsageMix
+	if err := s.db.QueryRowContext(ctx, `SELECT `+cycleUsageSums+` FROM usage_events u
+WHERE account=? AND quota_scope=? AND `+source.EventFilter+` AND requested_at>=? AND requested_at<?`,
+		account, source.EventScope, cycle.StartedAt, endAt).
+		Scan(&mix.Input, &mix.Output, &mix.Read, &mix.Write); err != nil {
+		return series, err
+	}
 	rows, err := s.db.QueryContext(ctx, `WITH scoped AS (
 	SELECT id,requested_at,CASE WHEN observed_at>0 THEN observed_at ELSE requested_at END AS point_time,
 		`+source.UsedExpr+` AS used_percent,failed,
@@ -485,6 +492,7 @@ WHERE account=? AND quota_scope=? AND `+source.EventFilter+` AND requested_at>=?
 		if errSeries != nil {
 			return result, errSeries
 		}
+		item.UsageMix = series.UsageMix
 		estimate := series.Estimate
 		item.CapacityAvailable = estimate.Available
 		item.FullWindowTokens = estimate.FullWindowTokens

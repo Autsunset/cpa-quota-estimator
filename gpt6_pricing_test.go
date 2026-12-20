@@ -65,7 +65,7 @@ func TestGPT6CatalogAndAllowances(t *testing.T) {
 	}
 	cfg := defaultConfig()
 	cfg.PricingMode = pricingModeCurrentAPI
-	rows, err := s.remainingModelAllowances(ctx, 10, cfg)
+	rows, err := s.modelAllowances(ctx, estimate{RemainingCostUSD: 10}, cycleUsageMix{}, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestGPT61SolPricing(t *testing.T) {
 		}
 	}
 	cfg := defaultConfig()
-	rows, err := s.remainingModelAllowances(ctx, 250, cfg)
+	rows, err := s.modelAllowances(ctx, estimate{RemainingCostUSD: 250}, cycleUsageMix{}, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

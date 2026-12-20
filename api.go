@@ -282,6 +282,11 @@ func (a *app) handleManagement(req managementRequest) managementResponse {
 				return textResponse(500, err.Error())
 			}
 			selected, isCurrent := selectCycle(cycles, req.Query.Get("cycle_id"), req.Query.Get("reset_at"))
+			accountMix, err := a.store.accountUsageMix(ctx, account)
+			if err != nil {
+				return textResponse(500, err.Error())
+			}
+			resp["account_usage_mix"] = accountMix
 			resp["cycles"] = cycles
 			resp["windows"] = windows
 			resp["selected_cycle_id"] = selected.ID
@@ -302,7 +307,7 @@ func (a *app) handleManagement(req managementRequest) managementResponse {
 				return textResponse(500, err.Error())
 			}
 			resp["estimate"] = estimate
-			allowances, errAllowance := a.store.remainingModelAllowances(ctx, estimate.RemainingCostUSD, a.cfg)
+			allowances, errAllowance := a.store.modelAllowances(ctx, estimate, selected.UsageMix, a.cfg)
 			if errAllowance != nil {
 				return textResponse(500, errAllowance.Error())
 			}
@@ -364,7 +369,7 @@ func (a *app) handleManagement(req managementRequest) managementResponse {
 		if err != nil {
 			return textResponse(500, err.Error())
 		}
-		allowances, errAllowance := a.store.remainingModelAllowances(ctx, estimate.RemainingCostUSD, a.cfg)
+		allowances, errAllowance := a.store.modelAllowances(ctx, estimate, selected.UsageMix, a.cfg)
 		if errAllowance != nil {
 			return textResponse(500, errAllowance.Error())
 		}
@@ -380,7 +385,7 @@ func (a *app) handleManagement(req managementRequest) managementResponse {
 			if errQuota != nil {
 				return textResponse(500, errQuota.Error())
 			}
-			weeklySeries.RemainingByModel, errQuota = a.store.remainingModelAllowances(ctx, weeklySeries.Estimate.RemainingCostUSD, a.cfg)
+			weeklySeries.RemainingByModel, errQuota = a.store.modelAllowances(ctx, weeklySeries.Estimate, weeklySeries.UsageMix, a.cfg)
 			if errQuota != nil {
 				return textResponse(500, errQuota.Error())
 			}

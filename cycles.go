@@ -615,13 +615,24 @@ func insertSampleFromRecordedEvent(ctx context.Context, tx *sql.Tx, cycle quotaC
 	return updateCycleSample(ctx, tx, cycle.ID, e.ResetAt, e.WindowMinutes, e.PlanType)
 }
 
+const cycleUsageSums = `COALESCE(SUM(u.input_tokens),0),COALESCE(SUM(u.output_tokens),0),
+ COALESCE(SUM(u.cache_read_tokens),0),COALESCE(SUM(u.cache_write_tokens),0)`
+
+func (s *store) accountUsageMix(ctx context.Context, account string) (cycleUsageMix, error) {
+	var mix cycleUsageMix
+	err := s.db.QueryRowContext(ctx, `SELECT `+cycleUsageSums+` FROM usage_events u
+WHERE account=? AND quota_scope=?`, account, mainQuotaScope).
+		Scan(&mix.Input, &mix.Output, &mix.Read, &mix.Write)
+	return mix, err
+}
+
 func (s *store) cycles(ctx context.Context, account string, limit int) ([]quotaCycle, error) {
 	if limit <= 0 || limit > 1000 {
 		limit = 60
 	}
 	rows, err := s.db.QueryContext(ctx, `
 SELECT c.id,c.started_at,c.ended_at,COALESCE(q.reset_at,c.reset_at),COALESCE(q.window_minutes,c.window_minutes),c.plan_type,c.close_reason,c.first_sample_at,c.last_sample_at,c.start_used_percent,c.end_used_percent,c.peak_used_percent,
-COALESCE(SUM(u.total_tokens),0),COALESCE(SUM(u.cost_usd),0),COUNT(u.id),
+COALESCE(SUM(u.total_tokens),0),COALESCE(SUM(u.cost_usd),0),COUNT(u.id),`+cycleUsageSums+`,
 c.reset_at,c.window_minutes,COALESCE(q.sampled_at,0),COALESCE(q.used_percent,0)
 FROM (SELECT * FROM quota_cycles WHERE account=? ORDER BY started_at DESC,id DESC LIMIT ?) c
 LEFT JOIN quota_samples q ON q.id=(SELECT id FROM quota_samples
@@ -644,6 +655,7 @@ ORDER BY c.started_at DESC,c.id DESC`, account, limit)
 		var originalReset, originalWindow int64
 		var sample quotaPoint
 		if err = rows.Scan(&cycle.ID, &cycle.StartedAt, &cycle.EndedAt, &cycle.ResetAt, &cycle.WindowMinutes, &cycle.PlanType, &cycle.CloseReason, &cycle.FirstSampleAt, &cycle.LastSampleAt, &cycle.StartPercent, &cycle.EndPercent, &cycle.PeakPercent, &cycle.ActualTokens, &cycle.ActualCostUSD, &cycle.Requests,
+			&cycle.UsageMix.Input, &cycle.UsageMix.Output, &cycle.UsageMix.Read, &cycle.UsageMix.Write,
 			&originalReset, &originalWindow, &sample.Time, &sample.UsedPercent); err != nil {
 			rows.Close()
 			return nil, err
