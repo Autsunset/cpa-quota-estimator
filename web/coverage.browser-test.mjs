@@ -186,6 +186,15 @@ try {
   await evaluate('window.fetch = originalFetch; window.releaseMonthlyReport(); true');
   await send('Page.removeScriptToEvaluateOnNewDocument', {identifier: slowReportScript.identifier});
   await wait("typeof state!=='undefined' && state?.account==='a-mixed' && seriesState && $('#fullTokens').textContent!=='—' && $('#monthTokens').textContent!=='—'", 'initial data');
+  for (const id of ['allowanceMode', 'weeklyAllowanceMode']) {
+    assert.match(await evaluate("document.getElementById('" + id + "').textContent"), /80\.00%/);
+  }
+  assert.equal(await evaluate("$('#cycleRows tr').cells[7].textContent"), '80.00%');
+  assert.match(await evaluate("$('#allowanceMode').textContent"), /主额度历史平均缓存命中率 80\.00%/);
+  for (const id of ['allowanceRows', 'weeklyAllowanceRows']) {
+    const totals = await evaluate("document.getElementById('" + id + "').rows[0].cells[2].firstChild.innerHTML");
+    assert.match(totals, /^[\d.,]+[KMB]?<br>[\d.,]+[KMB]?$/);
+  }
   await screenshot('workbench-first-desktop');
   assert.equal(await evaluate("$('#coverageMode').value"),'cpa_only');
   assert((await evaluate("$('#coverageExplanation').textContent")).includes('假设全部用量经过 CPA'));
@@ -470,7 +479,7 @@ try {
   await evaluate("$('#savePricingSettings').click();true");
   await wait("!$('#pricingTaskProgress').hidden",'background pricing task visible');
   await wait("$('#pricingTaskText').textContent.includes('Recalculation complete')",'background pricing task complete');
-  assert.equal(await evaluate("$('#savePricingSettings').disabled"),false);
+  await wait("!$('#savePricingSettings').disabled", 'pricing controls enabled after reload');
   await fetch(origin + '/test/fail-refresh');
   await evaluate("$('#refresh').click();true");
   await wait("$('#wbFeedback').dataset.state==='error' && !$('#wbRetry').hidden",'read error state');

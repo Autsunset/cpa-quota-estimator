@@ -56,6 +56,11 @@ func TestCoverageBrowser(t *testing.T) {
 	}
 	seedCoverageUsage(t, s, "a-mixed", true, true)
 	seedCoverageUsage(t, s, "b-cpa", true, true)
+	if _, err = s.db.ExecContext(context.Background(), `UPDATE usage_events
+		SET input_tokens = 90000, output_tokens = 10000, cache_read_tokens = 72000
+  WHERE total_tokens = 100000`); err != nil {
+		t.Fatal(err)
+	}
 	if err = s.addDroppedUsageCount(context.Background(), 2); err != nil {
 		t.Fatal(err)
 	}
