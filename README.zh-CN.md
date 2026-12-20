@@ -51,7 +51,7 @@
 - 新增**被动引导式标定**：选择账号、基准模型、有待标定项的目标模型和每阶段额度目标（默认 5%）。仪表盘追踪同周期的两段纯模型用量、跨越点及按当前计价口径计算的非目标模型污染（超过 5% 警告），完成后重拟合权重并对比目标输入倍率的前后区间。周期重置会使会话作废。`GET /calibration` 返回状态和请求 ID 段，`/calibration/start`、`/calibration/end`、`/calibration/cancel` 分别用于开始、结束阶段和取消；不会生成探针或模型请求。
 - 价格表按输入、缓存读取、输出列出计算价、官方价、来源、相对差异和区间。只有锚定输入项按约定差异为零；标定也使用所选输入基准，切换锚时保留原始样本重新拟合；先验项与缓存写入仍使用一致的换算单位。未标定项显示先验不确定性，不伪装成零宽度的实测区间。已列模型的 API 与 Credits 基础价相差 25 倍，缓存写入、长上下文与速度层级另有规则。`capture_codex_headers` 不记录无分析价值的 `X-Codex-Turn-State`。
 - 价格表展示 GPT-6.3 Astra、GPT-6.2 Astra 和 Sol、`gpt-6-chat-thinking`、其他已公开报价的 Codex 模型、所选锚和有效样本中的模型。旧模型价格仍留在本地，供历史请求计价。顶部账号选择器缩短后可悬停查看完整名称。**同步价格**立即检查两处价格来源；**刷新数据**重读插件已经记录的数据，并在按钮旁显示完成状态。两者都不会向上游请求新的额度样本。
-- 估计完整周期与剩余额度的 Token/计价等效容量，并提供四分位数区间和置信度；还会把所选周期剩余计价值分别换算为各模型的未缓存输入、输出和缓存命中 Token 余量。
+- 估计完整周期与剩余额度的 Token/计价等效容量，并提供四分位数区间和置信度；还会把所选周期的完整计价值和剩余计价值分别换算为各模型按实际请求结构估算的总 Token 数，以及仅用于未缓存输入、输出或缓存命中的 Token 数。
 - 展示实际额度轨迹、可持续基准、累计平均预测、近期速率预测、预计耗尽时间、计划重置时间和倒计时。
 - 为每个已确认的额度周期建立独立账本；重置后，旧周期仍可在下拉框中选择和回看。已关闭周期按最后被采样接受的额度计划回看，不会追加下一窗口尚未确认的响应头；即使旧采样器漏采了恢复后的低读数，已确认的异常恢复仍有效。这项历史读取修正不改写或删除原始记录。
 - 将 `gpt-5.3-codex-spark` 响应头视为独立额度口径和周期。当 Spark 返回“5 小时 Primary + 周 Secondary”组合时，两个 Spark 轴分别计算百分比、重置周期、容量估算和月度汇总，不再把 5 小时窗口当成周限额。Spark 的实际 Token、请求数、计价值和额度消耗当量不会创建、拆分、估算或累加到主额度；仪表盘可通过页面顶部的可选开关在主额度内容下方显示完整 Spark 统计。
@@ -268,7 +268,7 @@ GPT-6.2 Astra、GPT-6.2 Sol 和 GPT-6.3 Astra **两者均为 2 倍**。
 
 后台重算期间仪表盘禁用设置并轮询进度。可辨识度计算按周期一次性分组观测，跳过零信息分项投影与零梯度正规方程行，不改变标定门槛或滚动验证规则。CPU 拟合及嵌套的综合估计拟合遵守任务取消和现有超时。独立只读连接先计算快照，再以约 500 行一个短事务更新请求和逐周期样本前缀和，批次之间释放写连接。任务期间新请求按目标口径计价，结束时补算新增事件影响的周期样本；接口和仪表盘以 `recalculating` 提示历史图可能暂时混用新旧值。失败会按批恢复旧设置和值。用量写入遇到 busy／超时会重试约 30 秒；最终失败记入 `metadata.dropped_usage_events` 并在仪表盘提示。拟合触发重计价须有实际使用因子变化超过 2%，且六小时最多一次；custom 不触发。WAL 检查点由独立连接执行。为兼容旧客户端，JSON 中 `_cost_usd` 字段名保留；实际单位看 `pricing_mode` 和 `value_unit`。
 
-对于所选主额度周期，以及检测到的独立周限额周期，仪表盘会列出各 Codex 模型的剩余未缓存输入、输出和缓存命中 Token。每一列都是独立假设：剩余计价值全部用于该模型及该 Token 类型，并采用 Standard、基础上下文单价。
+仪表盘按模型并列展示所选主额度周期和独立周限额（如有）的剩余与完整周期（100%）Token 估算。周期平均缓存命中率为该周期记录的缓存命中 Token 总数除以输入 Token 总数，跨月时也按整个周期统计。主额度表也展示该账号全部主额度历史记录的加权平均缓存命中率（`account_usage_mix`）。总量估算沿用该周期的输入输出占比和缓存读写占比，套用各模型的 Standard 基础上下文单价。总 Token 为输入与输出之和，缓存命中已计入输入。用量或单价不足时显示「—」。单项列分别假设全部额度仅用于未缓存输入、输出或缓存命中。
 
 ## Management API
 
@@ -307,7 +307,7 @@ GPT-6.2 Astra、GPT-6.2 Sol 和 GPT-6.3 Astra **两者均为 2 倍**。
 
 `summary`、`series`、月度汇总和概览账号记录会返回 `collection_coverage`，包含 `mode`、`configured`、`usage_source: "cpa"`、`quota_source: "account_quota_pool"` 及 `capacity_estimation_enabled`。默认返回 `configured: false` 和 `assumption: "all_usage_through_cpa"`，表示假设而非已验证的覆盖范围。估算还会返回 `coverage_mode`、`assumption` 和 `sample_confidence`。混合/未知模式下，`available` 为 false，`confidence` 为 `"unavailable"`，`unavailable_reason` 分别为 `"partial_usage_collection"` 或 `"usage_coverage_unknown"`。容量数值及区间使用 JSON `null`，容量轨迹数组为空，按模型换算清空；`sample_confidence` 和样本数仍独立保留。月度容量字段采用同样规则；`quota_coverage_complete` 仍只表示月初时间基线是否完整，不代表采集到了其他入口的用量。
 
-`summary` 和 `series` 会返回 `remaining_by_model`；自动检测到的 `weekly_quota` 也包含自己的模型余量列表。计价设置会返回 `pricing_mode` 与 `value_unit`；通过 `POST /pricing-settings` 切换口径时接口立即返回任务 ID；完成状态须查询 `/pricing-settings/task`。
+`summary` 和 `series` 会返回 `remaining_by_model`；自动检测到的 `weekly_quota` 也包含自己的模型列表。每行的 `full_input_tokens`、`full_output_tokens` 和 `full_cache_read_tokens` 分别表示完整周期的未缓存输入、输出和缓存命中 Token 估算。周期用量结构 `usage_mix` 和单价足以估算时，`mixed_tokens` 和 `full_mixed_tokens` 分别给出按实际占比估算的剩余和完整周期总 Token 数。计价设置会返回 `pricing_mode` 与 `value_unit`；通过 `POST /pricing-settings` 切换口径时接口立即返回任务 ID；完成状态须查询 `/pricing-settings/task`。
 
 当某账号的最新有效 Primary 观测为 5 小时窗口，并且同时包含更大的 Secondary 窗口时，`summary`、`series` 和 `monthly` 会返回 `five_hour_quota_detected: true`；`series` 会自动增加独立的 `weekly_quota`，`monthly` 会增加 `weekly_summary`，无需额外查询参数。周限额计算只使用带有已检测 5 小时 Primary 窗口的请求，因此只有周限额的 Pro 账号仍保持原来的主额度单窗口响应结构和统计口径。
 
@@ -324,7 +324,7 @@ GPT-6.2 Astra、GPT-6.2 Sol 和 GPT-6.3 Astra **两者均为 2 倍**。
 ```bash
 make test
 make build
-make package VERSION=0.24.1
+make package VERSION=0.25.0
 ```
 
 `make package` 会在 `dist/` 下生成兼容插件商店的压缩包和 `checksums.txt`。带版本标签的发布会通过 GitHub Actions 构建 Linux amd64/arm64、macOS amd64/arm64 和 Windows amd64 版本。
