@@ -1208,7 +1208,10 @@ func TestFiveHourAndWeeklyQuotaAreCalculatedIndependently(t *testing.T) {
 		e := event{
 			RequestedAt: at, Account: account, Provider: "openai", Model: "gpt",
 			TotalTokens: row.tokens, CostUSD: row.cost,
-			UsedPercent: &primary, ResetAt: primaryReset, WindowMinutes: 300,
+			InputTokens:     row.tokens - 10,
+			OutputTokens:    10,
+			CacheReadTokens: row.tokens / 2,
+			UsedPercent:     &primary, ResetAt: primaryReset, WindowMinutes: 300,
 			SecondaryUsedPercent: &secondary, SecondaryResetAt: weeklyReset, SecondaryWindowMinutes: 10080,
 			PlanType: "plus",
 		}
@@ -1245,6 +1248,10 @@ func TestFiveHourAndWeeklyQuotaAreCalculatedIndependently(t *testing.T) {
 	if weekly.Scope != weeklyQuotaScope || weekly.WindowMinutes != 10080 || weekly.ResetAt != weeklyReset || weekly.UsedPercent != 4 || weekly.ObservationCount != 3 {
 		t.Fatalf("weekly quota series = %#v", weekly)
 	}
+	wantMix := cycleUsageMix{Input: 570, Output: 30, Read: 300}
+	if cycles[0].UsageMix != wantMix || weekly.UsageMix != wantMix {
+		t.Fatalf("primary mix = %+v, weekly mix = %+v", cycles[0].UsageMix, weekly.UsageMix)
+	}
 	if len(weekly.Points) != 3 {
 		t.Fatalf("weekly points = %#v", weekly.Points)
 	}
@@ -1256,7 +1263,7 @@ func TestFiveHourAndWeeklyQuotaAreCalculatedIndependently(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if monthly.ActualTokens != 600 || monthly.ActualCostUSD != 6 || monthly.Requests != 3 || monthly.CycleCount != 1 || monthly.ConsumedQuotaPercent != 4 {
+	if monthly.ActualTokens != 600 || monthly.ActualCostUSD != 6 || monthly.Requests != 3 || monthly.CycleCount != 1 || monthly.Cycles[0].UsageMix != wantMix || monthly.ConsumedQuotaPercent != 4 {
 		t.Fatalf("weekly monthly summary = %#v", monthly)
 	}
 }

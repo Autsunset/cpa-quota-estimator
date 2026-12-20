@@ -23,7 +23,7 @@ var allowanceModelOrder = []string{
 	"gpt-5.3-codex",
 }
 
-func (s *store) remainingModelAllowances(ctx context.Context, remainingValue float64, cfg config) ([]modelAllowance, error) {
+func (s *store) modelAllowances(ctx context.Context, capacity estimate, mix cycleUsageMix, cfg config) ([]modelAllowance, error) {
 	prices, err := s.listPrices(ctx)
 	if err != nil {
 		return nil, err
@@ -48,18 +48,24 @@ func (s *store) remainingModelAllowances(ctx context.Context, remainingValue flo
 			continue
 		}
 		item := modelAllowance{
-			Model:           model,
-			ModelMultiplier: 1,
-			PricingMode:     normalizePricingMode(cfg.PricingMode),
-			ValueUnit:       pricingValueUnit(cfg.PricingMode),
-			InputRate:       p.Input,
-			OutputRate:      p.Output,
-			CacheReadRate:   p.CacheRead,
+			Model:               model,
+			ModelMultiplier:     1,
+			PricingMode:         normalizePricingMode(cfg.PricingMode),
+			ValueUnit:           pricingValueUnit(cfg.PricingMode),
+			InputRate:           p.Input,
+			OutputRate:          p.Output,
+			CacheReadRate:       p.CacheRead,
+			InputTokens:         tokensForValue(capacity.RemainingCostUSD, p.Input),
+			OutputTokens:        tokensForValue(capacity.RemainingCostUSD, p.Output),
+			CacheReadTokens:     tokensForValue(capacity.RemainingCostUSD, p.CacheRead),
+			FullInputTokens:     tokensForValue(capacity.FullWindowCostUSD, p.Input),
+			FullOutputTokens:    tokensForValue(capacity.FullWindowCostUSD, p.Output),
+			FullCacheReadTokens: tokensForValue(capacity.FullWindowCostUSD, p.CacheRead),
 		}
-		if remainingValue > 0 {
-			item.InputTokens = tokensForValue(remainingValue, p.Input)
-			item.OutputTokens = tokensForValue(remainingValue, p.Output)
-			item.CacheReadTokens = tokensForValue(remainingValue, p.CacheRead)
+		if rate := mix.ratePerMillion(p); rate > 0 {
+			remaining := tokensForValue(capacity.RemainingCostUSD, rate)
+			full := tokensForValue(capacity.FullWindowCostUSD, rate)
+			item.MixedTokens, item.FullMixedTokens = &remaining, &full
 		}
 		out = append(out, item)
 	}
@@ -71,4 +77,19 @@ func tokensForValue(value, ratePerMillion float64) float64 {
 		return 0
 	}
 	return value * 1_000_000 / ratePerMillion
+}
+
+// Input already includes cache reads and writes. Price each category once.
+func (mix cycleUsageMix) ratePerMillion(p price) float64 {
+	if mix.Input <= 0 || mix.Output < 0 || mix.Read < 0 || mix.Write < 0 || mix.Read > mix.Input-mix.Write {
+		return 0
+	}
+	uncached := mix.Input - mix.Read - mix.Write
+	if (uncached > 0 && p.Input <= 0) || (mix.Output > 0 && p.Output <= 0) ||
+		(mix.Read > 0 && p.CacheRead <= 0) || (mix.Write > 0 && p.CacheWrite <= 0) {
+		return 0
+	}
+	cost := float64(uncached)*p.Input + float64(mix.Read)*p.CacheRead +
+		float64(mix.Write)*p.CacheWrite + float64(mix.Output)*p.Output
+	return cost / (float64(mix.Input) + float64(mix.Output))
 }

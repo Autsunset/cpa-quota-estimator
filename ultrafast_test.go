@@ -30,7 +30,7 @@ func TestGPT63AstraXhighPricing(t *testing.T) {
 			t.Fatalf("unexpected credit row: %+v", row)
 		}
 	}
-	allowances, err := store.remainingModelAllowances(ctx, 200, cfg)
+	allowances, err := store.modelAllowances(ctx, estimate{RemainingCostUSD: 200}, cycleUsageMix{}, cfg)
 	if err != nil || len(allowances) == 0 || allowances[0].Model != "gpt-6.3-astra" || allowances[0].InputTokens != 1_000_000 {
 		t.Fatalf("allowances: %+v %v", allowances, err)
 	}
