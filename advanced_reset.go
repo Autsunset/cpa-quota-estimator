@@ -24,9 +24,7 @@ AND reset_at=? AND window_minutes=?`, current.ID, mainQuotaScope, current.ResetA
 	if err != nil {
 		return false, err
 	}
-	// A correction to a window which was already running before the latest
-	// old-plan response is not evidence of a fresh allocation.
-	if lastOriginalObservation == 0 || e.ResetAt-e.WindowMinutes*60 < lastOriginalObservation-scheduledResetTolerance {
+	if lastOriginalObservation == 0 {
 		return false, nil
 	}
 	var knownPlan bool
@@ -35,9 +33,45 @@ SELECT 1 FROM quota_samples WHERE cycle_id=?
 AND reset_at=? AND window_minutes=?
 AND sampled_at<=?)`,
 		current.ID, e.ResetAt, e.WindowMinutes, lastOriginalObservation).Scan(&knownPlan)
-	// Only accepted samples establish a known plan. Pending reset responses
-	// can overlap the old plan by seconds without being a regime recovery.
-	return !knownPlan, err
+	if err != nil || knownPlan {
+		return false, err
+	}
+	if e.ResetAt-e.WindowMinutes*60 >= lastOriginalObservation-scheduledResetTolerance {
+		return true, nil
+	}
+	return hasResetOverlap(ctx, tx, current.ID, e.ResetAt, e.WindowMinutes, e.PlanType, lastOriginalObservation)
+}
+
+// Old and new headers can alternate for longer than the schedule tolerance.
+// Require low readings of the new plan from its declared start through the
+// last old header, with no gap longer than the tolerance. These readings only
+// preserve the candidate. Confirmation still needs an uninterrupted run.
+func hasResetOverlap(ctx context.Context, tx *sql.Tx, cycleID, resetAt, windowMinutes int64, plan string, lastOld int64) (bool, error) {
+	declared := resetAt - windowMinutes*60
+	rows, err := tx.QueryContext(ctx, `SELECT CASE WHEN observed_at>0 THEN observed_at ELSE requested_at END AS observed
+FROM usage_events WHERE cycle_id=? AND quota_scope=? AND failed=0 AND used_percent BETWEEN 0 AND ?
+AND reset_at=? AND window_minutes=? AND (plan_type='' OR ?='' OR plan_type=?)
+AND (CASE WHEN observed_at>0 THEN observed_at ELSE requested_at END) BETWEEN ? AND ?
+ORDER BY observed,id`, cycleID, mainQuotaScope, resetLowPercent, resetAt, windowMinutes, plan, plan,
+		declared-scheduledResetTolerance, lastOld)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	last := declared
+	found := false
+	for rows.Next() {
+		var observed int64
+		if err = rows.Scan(&observed); err != nil {
+			return false, err
+		}
+		if observed-last > scheduledResetTolerance {
+			return false, nil
+		}
+		last = observed
+		found = true
+	}
+	return found && lastOld-last <= scheduledResetTolerance, rows.Err()
 }
 
 func firstAdvancedResetRequest(ctx context.Context, tx *sql.Tx, current quotaCycle, e event, first recordedQuotaEvent) (recordedQuotaEvent, error) {
@@ -64,6 +98,33 @@ ORDER BY requested_at,id`, current.ID, mainQuotaScope, e.ResetAt, e.WindowMinute
 		}
 	}
 	return first, rows.Err()
+}
+
+// After backdating the boundary, old headers may have produced samples with
+// cumulative totals spanning both cycles. Keep their raw events for audit.
+func trimOverlappingSamples(ctx context.Context, tx *sql.Tx, cycleID, oldReset, boundary int64) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM quota_samples WHERE cycle_id=? AND reset_at=? AND sampled_at>=?`,
+		cycleID, oldReset, boundary)
+	return err
+}
+
+// The confirming event will rebuild the new plan in the new cycle. Rebuild
+// the other affected keys here, while the reassignment is still atomic.
+func rebuildOverlappingSegments(ctx context.Context, tx *sql.Tx, account string, previous, current quotaCycle) error {
+	known, err := knownSegmentModels(ctx, tx)
+	if err != nil {
+		return err
+	}
+	for _, key := range []segmentKey{
+		{Account: account, Window: mainQuotaScope, CycleID: previous.ID, ResetAt: previous.ResetAt},
+		{Account: account, Window: mainQuotaScope, CycleID: previous.ID, ResetAt: current.ResetAt},
+		{Account: account, Window: mainQuotaScope, CycleID: current.ID, ResetAt: previous.ResetAt},
+	} {
+		if err := rebuildQuotaSegmentsForKey(ctx, tx, key, known, 272000); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // recoverAdvancedEarlyReset returns a zero cycle when the event is unrelated.

@@ -10,7 +10,7 @@ const (
 	falseResetMinimumPeak       = 20.0
 	falseResetMinimumChain      = 2
 	falseResetReboundMaxSeconds = 10 * 60
-	missedResetRepairKey        = "missed_advanced_early_resets_v2"
+	missedResetRepairKey        = "missed_advanced_early_resets_v3"
 )
 
 type missedResetBoundary struct {
@@ -23,18 +23,23 @@ type missedResetBoundary struct {
 	PlanType      string
 }
 
-// A new marker also repairs resets lost to overlapping in-flight headers in
-// versions that already completed v1. The split and marker commit atomically.
+// Revisit prolonged overlaps even on stores that completed the short-overlap
+// repair. The split and marker commit atomically.
 func (s *store) repairMissedAdvancedEarlyResets(ctx context.Context) ([]missedResetBoundary, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
 	var marker string
-	err := s.db.QueryRowContext(ctx, `SELECT value FROM metadata WHERE key=?`, missedResetRepairKey).Scan(&marker)
+	err = tx.QueryRowContext(ctx, `SELECT value FROM metadata WHERE key=?`, missedResetRepairKey).Scan(&marker)
 	if err == nil && marker == "complete" {
 		return nil, nil
 	}
 	if err != nil && err != sql.ErrNoRows {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id,started_at,ended_at FROM quota_cycles ORDER BY id`)
+	rows, err := tx.QueryContext(ctx, `SELECT id,started_at,ended_at FROM quota_cycles ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +60,7 @@ func (s *store) repairMissedAdvancedEarlyResets(ctx context.Context) ([]missedRe
 	rows.Close()
 	var boundaries []missedResetBoundary
 	for _, cycle := range cycles {
-		found, errFind := s.missedResetInCycle(ctx, cycle.id, cycle.started, cycle.ended)
+		found, errFind := missedResetInCycle(ctx, tx, cycle.id, cycle.started, cycle.ended)
 		if errFind != nil {
 			return nil, errFind
 		}
@@ -63,11 +68,6 @@ func (s *store) repairMissedAdvancedEarlyResets(ctx context.Context) ([]missedRe
 			boundaries = append(boundaries, found)
 		}
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
 	for _, b := range boundaries {
 		var account, reason string
 		var ended int64
@@ -92,12 +92,16 @@ func (s *store) repairMissedAdvancedEarlyResets(ctx context.Context) ([]missedRe
 		if _, err = tx.ExecContext(ctx, `UPDATE quota_samples SET cycle_id=? WHERE cycle_id=? AND sampled_at>=? AND reset_at>=?`, newID, b.CycleID, b.At, b.NewReset-segmentResetSlack); err != nil {
 			return nil, err
 		}
-		var firstUsed float64
-		if err = tx.QueryRowContext(ctx, `SELECT used_percent FROM usage_events WHERE id=?`, b.EventID).Scan(&firstUsed); err != nil {
+		if err = trimOverlappingSamples(ctx, tx, b.CycleID, b.OldReset, b.At); err != nil {
 			return nil, err
 		}
-		firstEvent := event{Account: account, RequestedAt: b.At, ObservedAt: b.At, UsedPercent: &firstUsed, ResetAt: b.NewReset, WindowMinutes: b.WindowMinutes, PlanType: b.PlanType}
-		if err = insertSampleFromRecordedEvent(ctx, tx, quotaCycle{ID: newID}, b.EventID, firstEvent); err != nil {
+		// The old sampler may already have accepted the first low. Fill only
+		// a missing boundary sample before recalculating its cycle-local totals.
+		if _, err = tx.ExecContext(ctx, `INSERT INTO quota_samples(cycle_id,sampled_at,account,used_percent,reset_at,window_minutes,plan_type)
+SELECT cycle_id,requested_at,account,used_percent,reset_at,window_minutes,plan_type FROM usage_events e
+WHERE e.id=? AND e.cycle_id=? AND NOT EXISTS (
+	SELECT 1 FROM quota_samples q WHERE q.cycle_id=e.cycle_id AND q.sampled_at=e.requested_at
+	AND q.reset_at=e.reset_at AND q.window_minutes=e.window_minutes)`, b.EventID, newID); err != nil {
 			return nil, err
 		}
 		if err = refreshCycleDerivedData(ctx, tx, b.CycleID); err != nil {
@@ -125,23 +129,9 @@ func (s *store) repairMissedAdvancedEarlyResets(ctx context.Context) ([]missedRe
 	return boundaries, nil
 }
 
-func (s *store) missedResetInCycle(ctx context.Context, cycleID, startedAt, endedAt int64) (missedResetBoundary, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,requested_at,CASE WHEN observed_at>0 THEN observed_at ELSE requested_at END,used_percent,reset_at,window_minutes,plan_type,failed
-		FROM usage_events WHERE cycle_id=? AND quota_scope=? AND used_percent IS NOT NULL AND reset_at>0
-		ORDER BY CASE WHEN observed_at>0 THEN observed_at ELSE requested_at END,id`, cycleID, mainQuotaScope)
+func missedResetInCycle(ctx context.Context, tx *sql.Tx, cycleID, startedAt, endedAt int64) (missedResetBoundary, error) {
+	events, err := quotaEventsAscending(ctx, tx, cycleID)
 	if err != nil {
-		return missedResetBoundary{}, err
-	}
-	defer rows.Close()
-	var events []recordedQuotaEvent
-	for rows.Next() {
-		var e recordedQuotaEvent
-		if err = rows.Scan(&e.ID, &e.RequestedAt, &e.ObservedAt, &e.UsedPercent, &e.ResetAt, &e.WindowMinutes, &e.PlanType, &e.Failed); err != nil {
-			return missedResetBoundary{}, err
-		}
-		events = append(events, e)
-	}
-	if err = rows.Err(); err != nil {
 		return missedResetBoundary{}, err
 	}
 	for i := 1; i < len(events); i++ {
@@ -155,7 +145,7 @@ func (s *store) missedResetInCycle(ctx context.Context, cycleID, startedAt, ende
 		if endedAt > 0 && endedAt-first.RequestedAt < 3600 {
 			continue
 		}
-		if declared <= startedAt || absInt64(declared-first.ObservedAt) > scheduledResetTolerance || first.ObservedAt >= old.ResetAt-scheduledResetTolerance {
+		if declared <= startedAt || declared > first.ObservedAt+scheduledResetTolerance || first.ObservedAt >= old.ResetAt-scheduledResetTolerance {
 			continue
 		}
 		count, lastAt := 1, first.ObservedAt
@@ -164,7 +154,9 @@ func (s *store) missedResetInCycle(ctx context.Context, cycleID, startedAt, ende
 			if next.ObservedAt-first.ObservedAt > 10*60 {
 				break
 			}
-			if next.Failed || absInt64(next.ResetAt-first.ResetAt) > segmentResetSlack || next.UsedPercent > resetLowPercent+resetPercentTolerance {
+			if next.Failed || absInt64(next.ResetAt-first.ResetAt) > segmentResetSlack || next.UsedPercent > resetLowPercent+resetPercentTolerance ||
+				next.WindowMinutes != first.WindowMinutes || !compatiblePlan(first.PlanType, next.PlanType) ||
+				next.UsedPercent+resetPercentTolerance < events[j-1].UsedPercent {
 				break
 			}
 			count++
@@ -172,6 +164,15 @@ func (s *store) missedResetInCycle(ctx context.Context, cycleID, startedAt, ende
 		}
 		if count < resetConfirmationSamples || lastAt-first.ObservedAt < resetConfirmationMinSeconds {
 			continue
+		}
+		if first.ObservedAt > declared+scheduledResetTolerance {
+			overlap, err := hasResetOverlap(ctx, tx, cycleID, first.ResetAt, first.WindowMinutes, first.PlanType, old.ObservedAt)
+			if err != nil {
+				return missedResetBoundary{}, err
+			}
+			if !overlap {
+				continue
+			}
 		}
 		// The confirmed run can begin after a final old header even though a
 		// concurrent new-window request was sent (and observed) just before it.
@@ -189,7 +190,7 @@ func (s *store) missedResetInCycle(ctx context.Context, cycleID, startedAt, ende
 			continue
 		}
 		var knownPlan bool
-		if err = s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM quota_samples
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM quota_samples
 WHERE cycle_id=? AND reset_at=? AND window_minutes=? AND sampled_at<?)`,
 			cycleID, first.ResetAt, first.WindowMinutes, first.RequestedAt).Scan(&knownPlan); err != nil {
 			return missedResetBoundary{}, err

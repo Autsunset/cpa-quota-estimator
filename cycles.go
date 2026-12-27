@@ -290,6 +290,17 @@ func (s *store) ensureEventCycle(ctx context.Context, tx *sql.Tx, e event) (quot
 		if _, err = tx.ExecContext(ctx, `UPDATE usage_events SET cycle_id=? WHERE cycle_id=? AND quota_scope=? AND (requested_at>? OR (requested_at=? AND id>=?))`, created.ID, current.ID, mainQuotaScope, first.RequestedAt, first.RequestedAt, first.ID); err != nil {
 			return quotaCycle{}, false, err
 		}
+		if advancedCandidate && current.LastSampleAt >= first.RequestedAt {
+			if err = trimOverlappingSamples(ctx, tx, current.ID, current.ResetAt, first.RequestedAt); err != nil {
+				return quotaCycle{}, false, err
+			}
+			if err = refreshCycleSampleStatsForRegime(ctx, tx, current.ID, current.ResetAt, current.WindowMinutes); err != nil {
+				return quotaCycle{}, false, err
+			}
+			if err = rebuildOverlappingSegments(ctx, tx, e.Account, current, created); err != nil {
+				return quotaCycle{}, false, err
+			}
+		}
 		if err = insertSampleFromRecordedEvent(ctx, tx, created, first.ID, firstEvent); err != nil {
 			return quotaCycle{}, false, err
 		}

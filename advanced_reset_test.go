@@ -221,6 +221,8 @@ func TestAdvancedEarlyResetRejectsInsufficientEvidence(t *testing.T) {
 		{"small_drop", []reading{{120, 50, advancedNewReset, false}, {180, 51, advancedNewReset, false}, {240, 52, advancedNewReset, false}}},
 		{"schedule_keeps_changing", []reading{{120, 2, advancedNewReset, false}, {180, 9, advancedNewReset + 60, false}, {240, 10, advancedNewReset + 120, false}}},
 		{"existing_window_correction", []reading{{120, 2, advancedOldReset + 3600, false}, {180, 9, advancedOldReset + 3600, false}, {240, 10, advancedOldReset + 3600, false}}},
+		{"isolated_low_before_long_gap", []reading{{4, 0, advancedNewReset, false}, {590, 81, advancedOldReset, false},
+			{596, 0, advancedNewReset, false}, {610, 0, advancedNewReset, false}, {663, 0, advancedNewReset, false}}},
 		{"same_schedule_above_five", []reading{{120, 2, advancedOldReset, false}, {180, 9, advancedOldReset, false}, {240, 10, advancedOldReset, false}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

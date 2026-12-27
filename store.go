@@ -395,6 +395,15 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 	if err != nil {
 		return err
 	}
+	// Overlapping requests can finish after a sample that already covers
+	// their request time. Include the late arrival in that cycle's totals.
+	if cycle.ID > 0 && e.RequestedAt <= cycle.LastSampleAt {
+		if _, err = tx.ExecContext(ctx, `UPDATE quota_samples SET window_tokens=window_tokens+?,
+			window_cost_usd=window_cost_usd+?,requests=requests+1 WHERE cycle_id=? AND sampled_at>=?`,
+			e.TotalTokens, e.CostUSD, cycle.ID, e.RequestedAt); err != nil {
+			return err
+		}
+	}
 	if sampleQuota && cycle.ID > 0 && e.UsedPercent != nil && e.ResetAt > 0 && e.WindowMinutes > 0 {
 		var lastAt int64
 		var lastPercent float64
